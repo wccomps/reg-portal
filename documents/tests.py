@@ -654,7 +654,7 @@ class DocumentTests(DocumentCase):
         self.upload(self.resume, self.ana)
         doc = Document.objects.get()
         path = doc.file.path
-        with patch.object(private_storage, "delete", side_effect=OSError("Unavailable")), self.assertLogs(level="ERROR"):
+        with patch("documents.models.Path.unlink", side_effect=OSError("Unavailable")), self.assertLogs(level="ERROR"):
             with self.captureOnCommitCallbacks(execute=True):
                 doc.delete()
         self.assertFalse(Document.objects.exists())
@@ -696,6 +696,29 @@ class DocumentTests(DocumentCase):
 @skipUnlessDBFeature("has_select_for_update_nowait", "has_select_for_no_key_update")
 class ConcurrentUploadTests(PrivateMediaMixin, TransactionTestCase):
     serialized_rollback = True
+
+    def test_erasing_contact_blocks_upload_until_anonymized(self):
+        from core.testing import submit_blocked
+
+        team = team_services.register_team(Season.current(), registration())
+        member = team.captain
+        requirement = DocumentRequirement.objects.create(
+            schedule=set_schedule(team.season, team.region), doc_type=DocumentType.objects.create(name="Resume"))
+        save = TeamMember.save
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            def upload_before_anonymizing(contact, *args, **kwargs):
+                nonlocal upload
+                upload = submit_blocked(pool, services.store, team, requirement, member, pdf())
+                return save(contact, *args, **kwargs)
+
+            upload = None
+            with patch.object(TeamMember, "save", upload_before_anonymizing):
+                erase_person(member.email)
+            with self.assertRaisesMessage(ValidationError, "This person was removed"):
+                upload.result(timeout=5)
+        self.assertFalse(Document.objects.exists())
+        self.assertFalse(os.listdir(self.media))
 
     def test_privacy_erasure_during_hash_rejects_stale_membership(self):
         team = team_services.register_team(Season.current(), registration(
@@ -1158,7 +1181,8 @@ class BlankFormFileTests(DocumentCase):
         copy = DocumentRequirement.objects.create(schedule=set_schedule(self.season, Region.objects.get(
             code="nationals")), doc_type=self.resume, template=self.resume_req.template.name)
         path = self.resume_req.template.path
-        self.resume_req.delete()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.resume_req.delete()
         self.assertTrue(os.path.exists(path))
         with self.captureOnCommitCallbacks(execute=True):  # files go once the deletion commits
             copy.delete()
