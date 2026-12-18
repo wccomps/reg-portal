@@ -26,18 +26,18 @@
 {% block result_row %}
     <th scope="row" role="rowheader">
         <span class="portal-review-label" aria-hidden="true">Team:</span> {{ r.key }}
-        <span class="portal-row-meta portal-muted">row{{ r.lines|length|pluralize }} {{ r.lines|join:", " }}</span>
+        <span class="block text-xs text-font-default-light dark:text-font-default-dark">row{{ r.lines|length|pluralize }} {{ r.lines|join:", " }}</span>
     </th>
     <td role="cell"><span class="portal-review-label" aria-hidden="true">School:</span> {{ r.school|default:"—" }}</td>
     <td role="cell"><span class="portal-review-label" aria-hidden="true">Region:</span> {{ r.region|default:"—" }}</td>
-    <td role="cell" class="portal-number"><span class="portal-review-label" aria-hidden="true">People:</span> {{ r.people }}</td>
+    <td role="cell" class="whitespace-nowrap"><span class="portal-review-label" aria-hidden="true">People:</span> {{ r.people }}</td>
 {% endblock %}
 
 {% block result %}
     {% if r.team %}
         <a class="portal-link" href="{% url 'admin:teams_team_change' r.team.pk %}">Created {{ r.team.team_id }}</a>
     {% else %}
-        <span class="portal-success">Ready</span>
+        <span class="text-green-700 dark:text-green-400">Ready</span>
     {% endif %}
 {% endblock %}
 

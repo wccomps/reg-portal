@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Documents · {{ portal_name }}{% endblock %}
 {% block content %}
-<div class="upload-page">
+<div>
   {% if is_team_member %}
   <a class="back-link" href="{% url 'teams:dashboard' %}?team={{ team.team_id }}">Back to Team Info</a>
   {% elif can_view_admin_team %}

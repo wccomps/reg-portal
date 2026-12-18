@@ -1,10 +1,10 @@
 {% if not can_edit_roster and roster_open.1 %}<p class="notice">{{ roster_open.1 }}</p>{% endif %}
 {% if can_edit_roster %}
-  <p class="team-roster-rules">Team rules for {{ team.region }}: {{ rules.summary }}.</p>
+  <p>Team rules for {{ team.region }}: {{ rules.summary }}.</p>
   {% if team.roster|length < rules.max_students or can_add_coach %}
-  <div class="actions team-roster-toolbar">
-    {% if team.roster|length < rules.max_students %}<a href="{% url 'teams:member_add' team.team_id %}" class="button-link">Add team member</a>{% endif %}
-    {% if can_add_coach %}<a href="{% url 'teams:coach_add' team.team_id %}" class="button-link secondary outline">Add coach</a>{% endif %}
+  <div class="actions">
+    {% if team.roster|length < rules.max_students %}<a href="{% url 'teams:member_add' team.team_id %}">Add team member</a>{% endif %}
+    {% if can_add_coach %}<a href="{% url 'teams:coach_add' team.team_id %}">Add coach</a>{% endif %}
   </div>
   {% endif %}
 {% endif %}
@@ -61,7 +61,7 @@
   {% endfor %}
 </ul>
 {% if can_edit_roster %}
-  <details class="team-join-link"{% if join_url %} open{% endif %}>
+  <details{% if join_url %} open{% endif %}>
     <summary>Join link for team members</summary>
     <p class="prose">Share this private link only with your teammates. Anyone with the link can add themselves and enter their answers until the roster is full or closes.</p>
     {% if join_url %}

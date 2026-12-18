@@ -8,17 +8,17 @@
 {% endblock %}
 
 {% block content %}
-<div class="portal-page portal-dashboard">
+<div class="py-4 portal-dashboard">
     <section aria-labelledby="portal-overview">
-        <h2 class="portal-display" id="portal-overview">Overview</h2>
+        <h2 class="text-lg font-semibold mb-2" id="portal-overview">Overview</h2>
         {% if not season %}
-            <p class="portal-muted mt-1">Counts include all seasons. {% if perms.core.change_season %}<a class="portal-link" href="{% url 'admin:core_season_changelist' %}">Set a current season</a> before registering or importing teams.{% else %}An administrator needs to set the current season before teams can register.{% endif %}</p>
+            <p class="text-font-default-light dark:text-font-default-dark mt-1">Counts include all seasons. {% if perms.core.change_season %}<a class="portal-link" href="{% url 'admin:core_season_changelist' %}">Set a current season</a> before registering or importing teams.{% else %}An administrator needs to set the current season before teams can register.{% endif %}</p>
         {% elif no_teams %}
-            <p class="portal-muted mt-1">No teams are visible to you for {{ season }}.
+            <p class="text-font-default-light dark:text-font-default-dark mt-1">No teams are visible to you for {{ season }}.
                 {% if can_add_teams %}<a class="portal-link" href="{% url 'admin:teams_team_add' %}">Add a team</a> or <a class="portal-link" href="{% url 'admin:teams_team_import_csv' %}">import teams from CSV</a>.{% endif %}
             </p>
         {% else %}
-            <p class="portal-muted mt-1">Team counts are for the {{ season }} season.</p>
+            <p class="text-font-default-light dark:text-font-default-dark mt-1">Team counts are for the {{ season }} season.</p>
         {% endif %}
         <ul class="portal-stats">
             {% for stat in stats %}
@@ -34,11 +34,11 @@
 
     <div class="portal-directory">
         <nav aria-labelledby="portal-directory">
-            <h2 class="portal-display" id="portal-directory">Administration</h2>
+            <h2 class="text-lg font-semibold mb-2" id="portal-directory">Administration</h2>
             <div class="portal-directory-groups">
                 {% for section in sections %}
                     <section class="portal-section">
-                        <h3 class="portal-heading">{{ section.title }}</h3>
+                        <h3 class="font-semibold">{{ section.title }}</h3>
                         <ul>
                             {% for item in section.items %}
                                 <li>

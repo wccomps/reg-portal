@@ -2,16 +2,16 @@
 {% if team %}
 <div class="portal-team">
     <section class="portal-section" aria-labelledby="team-status">
-        <h2 class="portal-display" id="team-status">Status</h2>
+        <h2 class="text-lg font-semibold mb-2" id="team-status">Status</h2>
         <p>{% include "unfold/helpers/label.html" with text=team.state.name variant="primary" %}</p>
         <ul class="portal-checklist">
             {% for key, label, done in checklist %}
                 <li>
                     {% if done %}
-                        <span class="material-symbols-outlined portal-success" aria-hidden="true">check_circle</span>
+                        <span class="material-symbols-outlined text-green-700 dark:text-green-400" aria-hidden="true">check_circle</span>
                         <span class="sr-only">Complete: </span>
                     {% else %}
-                        <span class="material-symbols-outlined portal-muted" aria-hidden="true">radio_button_unchecked</span>
+                        <span class="material-symbols-outlined text-font-default-light dark:text-font-default-dark" aria-hidden="true">radio_button_unchecked</span>
                         <span class="sr-only">Incomplete: </span>
                     {% endif %}
                     {{ label }}
@@ -23,19 +23,19 @@
                 {% for t, warnings in transitions %}
                     {% url 'admin:teams_team_transition' team.pk t.pk as transition_url %}
                     {% component "unfold/components/button.html" with href=transition_url variant="default" %}
-                        {{ t.label }}{% if warnings %}<span class="material-symbols-outlined portal-warning" aria-hidden="true">warning</span><span class="sr-only"> (with warnings)</span>{% endif %}
+                        {{ t.label }}{% if warnings %}<span class="material-symbols-outlined text-orange-700 dark:text-orange-400" aria-hidden="true">warning</span><span class="sr-only"> (with warnings)</span>{% endif %}
                     {% endcomponent %}
                 {% empty %}
-                    <p class="portal-muted">No status changes are available from {{ team.state }}.</p>
+                    <p class="text-font-default-light dark:text-font-default-dark">No status changes are available from {{ team.state }}.</p>
                 {% endfor %}
             </div>
         {% endif %}
     </section>
 
     <section class="portal-section" aria-labelledby="team-roster">
-        <h2 class="portal-display" id="team-roster">Roster</h2>
+        <h2 class="text-lg font-semibold mb-2" id="team-roster">Roster</h2>
         <div class="portal-prose">
-            <p><strong>{% if roster_open.0 %}Open to the team{% else %}Locked for the team{% endif %}</strong>{% if team.roster_override %} <span class="portal-muted">· set by the organizers</span>{% endif %}</p>
+            <p><strong>{% if roster_open.0 %}Open to the team{% else %}Locked for the team{% endif %}</strong>{% if team.roster_override %} <span class="text-font-default-light dark:text-font-default-dark">· set by the organizers</span>{% endif %}</p>
             {% if roster_open.1 %}<p>{{ roster_open.1 }}</p>{% endif %}
             <p>Rules for {{ team.region }}: {{ rules.summary }}.</p>
         </div>
@@ -62,24 +62,24 @@
     </section>
 
     <section class="portal-section portal-team-contacts" aria-labelledby="team-contacts">
-        <h2 class="portal-display" id="team-contacts">Contacts</h2>
+        <h2 class="text-lg font-semibold mb-2" id="team-contacts">Contacts</h2>
         {% if can_manage %}{% url 'admin:teams_team_coach' team.pk as coach_url %}{% endif %}
         <ul class="portal-contacts">
             {% for m in contacts %}
                 <li>
                     <div>
-                        <p><strong>{{ m.full_name }}</strong> <span class="portal-muted">· {{ m.get_kind_display }}</span></p>
+                        <p><strong>{{ m.full_name }}</strong> <span class="text-font-default-light dark:text-font-default-dark">· {{ m.get_kind_display }}</span></p>
                         <p>{{ m.email }}</p>
-                        {% if m.is_verified %}<p class="portal-success">Verified</p>
-                        {% elif m.declined_at %}<p class="portal-warning">Declined the invitation</p>
-                        {% else %}<p class="portal-muted">Not verified yet</p>{% endif %}
+                        {% if m.is_verified %}<p class="text-green-700 dark:text-green-400">Verified</p>
+                        {% elif m.declined_at %}<p class="text-orange-700 dark:text-orange-400">Declined the invitation</p>
+                        {% else %}<p class="text-font-default-light dark:text-font-default-dark">Not verified yet</p>{% endif %}
                     </div>
                     {% if can_manage and not m.is_verified or can_manage and m.kind == "coach" %}
                         <div class="portal-actions">
                             {% if not m.is_verified %}
                                 <form method="post" action="{% url 'admin:teams_team_resend' team.pk m.pk %}">
                                     {% csrf_token %}
-                                    {% if m.declined_at %}<p class="portal-muted">Reinviting restores this coach as pending.</p>{% endif %}
+                                    {% if m.declined_at %}<p class="text-font-default-light dark:text-font-default-dark">Reinviting restores this coach as pending.</p>{% endif %}
                                     {% component "unfold/components/button.html" with submit=1 variant="default" size="sm" %}{% if m.declined_at %}Reinvite coach<span class="sr-only"> {{ m.full_name }}</span>{% else %}{% if m.kind == "coach" %}Resend invite{% else %}Resend verification{% endif %}<span class="sr-only"> to {{ m.full_name }}</span>{% endif %}{% endcomponent %}
                                 </form>
                                 {% if not m.declined_at %}
@@ -102,7 +102,7 @@
                     {% endif %}
                 </li>
             {% empty %}
-                <li><p class="portal-muted">No contacts yet.</p></li>
+                <li><p class="text-font-default-light dark:text-font-default-dark">No contacts yet.</p></li>
             {% endfor %}
         </ul>
         {% if can_manage %}
@@ -111,13 +111,13 @@
     </section>
 
     <section class="portal-section" aria-labelledby="team-documents">
-        <h2 class="portal-display" id="team-documents">Documents</h2>
+        <h2 class="text-lg font-semibold mb-2" id="team-documents">Documents</h2>
         <div class="portal-prose">
             {% if document_slots %}
                 <p><strong>{% if documents_outstanding %}{{ documents_outstanding }} missing or rejected{% else %}Nothing missing{% endif %}</strong> · {{ documents_waiting }} waiting for review · {{ documents_done }} accepted</p>
                 {% regroup document_slots by region as groups %}
                 {% for group in groups %}
-                    {% if groups|length > 1 %}<h3 class="portal-heading">{{ group.grouper }}</h3>{% endif %}
+                    {% if groups|length > 1 %}<h3 class="font-semibold">{{ group.grouper }}</h3>{% endif %}
                     <ul>
                         {% for slot in group.list %}
                             {% with status=slot.status %}

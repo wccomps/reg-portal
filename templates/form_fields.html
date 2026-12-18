@@ -1,4 +1,4 @@
-{% if form.non_field_errors %}<article role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</article>{% endif %}
+{% if form.non_field_errors %}<article class="notice" role="alert">{% for e in form.non_field_errors %}<p>{{ e }}</p>{% endfor %}</article>{% endif %}
 {% for field in form.hidden_fields %}
   {{ field }}
   {% if field.errors %}<p role="alert">{{ field.errors|join:" " }}</p>{% endif %}

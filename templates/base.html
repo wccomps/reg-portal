@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>{% block title %}{{ portal_name }}{% endblock %}</title>
-  <link rel="preload" href="{% static 'fonts/source-serif-4-latin-700.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/pico.red.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/portal.css' %}">
   {% with area=request.resolver_match.namespace %}
@@ -33,7 +32,7 @@
         <li><form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<input type="submit" class="secondary outline" value="Log out" title="Log out {{ user.email }}"></form></li>
       {% else %}
         {% if registration_available %}<li><a href="{% url 'teams:register' %}"{% if request.resolver_match.url_name == 'register' %} aria-current="page"{% endif %}>Register</a></li>{% endif %}
-        <li><a href="{% if registration_login_url %}{{ registration_login_url }}{% else %}{% url 'accounts:login' %}{% endif %}" class="button-link secondary outline"{% if request.resolver_match.url_name == 'login' %} aria-current="page"{% endif %}>Log in</a></li>
+        <li><a href="{% if registration_login_url %}{{ registration_login_url }}{% else %}{% url 'accounts:login' %}{% endif %}"{% if request.resolver_match.url_name == 'login' %} aria-current="page"{% endif %}>Log in</a></li>
       {% endif %}
     </ul>
   </nav>

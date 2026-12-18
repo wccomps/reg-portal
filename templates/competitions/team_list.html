@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Competitions · {{ team.team_id }} · {{ portal_name }}{% endblock %}
 {% block content %}
-<div class="upload-page">
+<div>
   {% if is_team %}
   <a class="back-link" href="{% url 'teams:dashboard' %}?team={{ team.team_id }}">Back to Team Info</a>
   {% else %}
@@ -13,7 +13,7 @@
   </hgroup>
 
   {% for competition in competitions %}
-  <article class="upload-row upload-layout">
+  <article class="grid">
     <div>
       <h2>{% if can_view_submissions %}<a href="{% url 'competitions:team_detail' team.team_id competition.pk %}">{{ competition.name }}</a>{% else %}{{ competition.name }}{% endif %}</h2>
       <p class="muted">{{ competition.category|default:"Competition" }}</p>

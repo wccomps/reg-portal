@@ -703,7 +703,7 @@ class RegistrationValidationTests(TestCase):
         Season.objects.update(registration_open=False)
         login_url = reverse("accounts:login")
         page = self.client.get(url)
-        self.assertContains(page, f'href="{login_url}" class="button-link secondary outline"')
+        self.assertContains(page, f'href="{login_url}"')
         self.assertNotContains(page, reverse("accounts:login", query={"next": url}))
         response = self.client.post(login_url, {"username": self.existing.captain.email, "password": PASSWORD})
         self.assertRedirects(response, reverse("teams:dashboard"), fetch_redirect_response=False)

@@ -4,19 +4,19 @@
 {% block content %}
 {% querystring calendar_query as calendar_suffix %}
 <a class="back-link" href="{% url 'event_list' %}{{ calendar_suffix }}">{% if show_past %}Back to past events{% else %}Back to events{% endif %}</a>
-<article class="prose event-detail">
+<article class="prose">
   <header class="event-meta">{% include "events/_meta.html" with event=event only %}</header>
   <hgroup>
     <h1>{{ event.title }}</h1>
     <p><strong>{{ event|event_when }}</strong>{% if event.location %} · {{ event.location }}{% endif %}</p>
   </hgroup>
   {% if part_of %}<p>Part of <a href="{% url 'event_detail' part_of.pk %}{{ calendar_suffix }}">{{ part_of.title }}</a>.</p>{% endif %}
-  {% if event.summary %}<p class="intro">{{ event.summary }}</p>{% endif %}
+  {% if event.summary %}<p>{{ event.summary }}</p>{% endif %}
   {{ body }}
   {% if includes %}
     <h2>Leading up to it</h2>
     <ul>{% for e in includes %}<li><a href="{% url 'event_detail' e.pk %}{{ calendar_suffix }}">{{ e.title }}</a> · {{ e|event_when }}</li>{% endfor %}</ul>
   {% endif %}
-  {% if event.link_url %}<footer><a href="{{ event.link_url }}" class="button-link" rel="noopener noreferrer">{{ event.link_label|default:"More information" }}</a></footer>{% endif %}
+  {% if event.link_url %}<footer><a href="{{ event.link_url }}" rel="noopener noreferrer">{{ event.link_label|default:"More information" }}</a></footer>{% endif %}
 </article>
 {% endblock %}

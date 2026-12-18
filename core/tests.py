@@ -278,7 +278,7 @@ class EventDetailTests(TestCase):
         self.assertContains(response, "<h2>Schedule</h2>", html=True)
         self.assertContains(
             response,
-            '<a href="https://example.test/rsvp" class="button-link" rel="noopener noreferrer">RSVP</a>',
+            '<a href="https://example.test/rsvp" rel="noopener noreferrer">RSVP</a>',
             html=True,
         )
 

@@ -1,5 +1,5 @@
 {% if warnings %}
-    <div class="portal-review-warnings {% if notice %}portal-notice{% else %}portal-warning{% endif %}">
+    <div class="portal-review-warnings text-orange-700 dark:text-orange-400{% if notice %} my-4{% endif %}">
         <p><strong>Warning{{ warnings|pluralize }}</strong></p>
         <ul>
             {% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}

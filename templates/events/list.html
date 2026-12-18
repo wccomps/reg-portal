@@ -5,9 +5,9 @@
   <h1>{{ title }}</h1>
   {% url 'event_list' as list_url %}
   {% if show_past %}
-    <a class="text-link" href="{{ list_url }}{% querystring calendar_query when=None page=None %}">Upcoming events</a>
+    <a href="{{ list_url }}{% querystring calendar_query when=None page=None %}">Upcoming events</a>
   {% else %}
-    <a class="text-link" href="{{ list_url }}{% querystring calendar_query when='past' %}">Past events</a>
+    <a href="{{ list_url }}{% querystring calendar_query when='past' %}">Past events</a>
   {% endif %}
 </div>
 {% if intro %}<div class="prose">{{ intro }}</div>{% endif %}
@@ -22,14 +22,16 @@
     <select name="category"><option value="">All types</option>
       {% for c in categories %}<option value="{{ c.pk }}" {% if selected_category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
     </select></label>
-    <button type="submit">Filter events</button>
-    {% if selected_region or selected_category %}<a href="{% url 'event_list' %}{% if show_past %}?when=past{% endif %}">Clear filters</a>{% endif %}
+    <div class="actions">
+      <button type="submit">Filter events</button>
+      {% if selected_region or selected_category %}<a href="{% url 'event_list' %}{% if show_past %}?when=past{% endif %}">Clear filters</a>{% endif %}
+    </div>
 </form>
 
 {% querystring calendar_query as calendar_suffix %}
 {% for event in events %}{% include "events/_card.html" with heading="h2" %}
 {% empty %}
-  <article class="empty-calendar">
+  <article>
     {% if selected_region or selected_category %}
       <h2>No events match these filters</h2><p>Try another region or event type, or clear the filters.</p>
     {% elif show_past %}
@@ -41,9 +43,9 @@
 {% endfor %}
 {% if page.has_other_pages %}
 <nav class="event-pagination" aria-label="Past events pagination">
-  {% if page.has_previous %}<a class="text-link" rel="prev" href="{% querystring calendar_query page=page.previous_page_number %}">Previous page</a>{% endif %}
+  {% if page.has_previous %}<a rel="prev" href="{% querystring calendar_query page=page.previous_page_number %}">Previous page</a>{% endif %}
   <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
-  {% if page.has_next %}<a class="text-link" rel="next" href="{% querystring calendar_query page=page.next_page_number %}">Next page</a>{% endif %}
+  {% if page.has_next %}<a rel="next" href="{% querystring calendar_query page=page.next_page_number %}">Next page</a>{% endif %}
 </nav>
 {% endif %}
 {% endblock %}

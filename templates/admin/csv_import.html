@@ -4,11 +4,11 @@
 {% block breadcrumbs %}{% endblock %}
 
 {% block content %}
-<div class="portal-page">
-    <h2 class="portal-title">{{ title }}</h2>
+<div class="py-4">
+    <h2 class="text-2xl font-semibold mb-4">{{ title }}</h2>
     {% if results %}
         <section class="portal-section" aria-labelledby="csv-results">
-            <h3 class="portal-display" id="csv-results">{% if committed %}Import results{% else %}{% block preview_title %}Preview: nothing has been saved yet{% endblock %}{% endif %}</h3>
+            <h3 class="text-lg font-semibold mb-2" id="csv-results">{% if committed %}Import results{% else %}{% block preview_title %}Preview: nothing has been saved yet{% endblock %}{% endif %}</h3>
             {% if not committed %}
                 <form method="post" enctype="multipart/form-data" class="portal-import-confirm">
                     {% csrf_token %}
@@ -16,7 +16,7 @@
                     <input type="hidden" name="step" value="import">
                     {% block import_options %}{% endblock %}
                     {% if ok_count %}
-                        {% if ok_count != results|length %}<p class="portal-muted">{% block skipped %}Rows with errors are skipped. Fix them in the file and import it again.{% endblock %}</p>{% endif %}
+                        {% if ok_count != results|length %}<p class="text-font-default-light dark:text-font-default-dark">{% block skipped %}Rows with errors are skipped. Fix them in the file and import it again.{% endblock %}</p>{% endif %}
                         {% component "unfold/components/button.html" with submit=1 %}{% block import_label %}Import {{ ok_count }} row{{ ok_count|pluralize }}{% endblock %}{% endcomponent %}
                     {% else %}
                         <p>{% block no_ready %}No rows are ready. Fix the file and check it again.{% endblock %}</p>
@@ -37,16 +37,16 @@
                         {% for r in results %}
                             <tr role="row">
                                 {% block result_row %}
-                                    <th scope="row" role="rowheader" class="portal-number"><span class="portal-review-label" aria-hidden="true">Row:</span> {{ r.line }}</th>
+                                    <th scope="row" role="rowheader" class="whitespace-nowrap"><span class="portal-review-label" aria-hidden="true">Row:</span> {{ r.line }}</th>
                                     <td role="cell"><span class="portal-review-label" aria-hidden="true">Record:</span> {{ r.label|default:"—" }}</td>
                                 {% endblock %}
                                 <td role="cell">
                                     <span class="portal-review-label" aria-hidden="true">Result:</span>
                                     {% if r.errors %}
-                                        <ul class="portal-error">{% for e in r.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+                                        <ul class="text-red-700 dark:text-red-400">{% for e in r.errors %}<li>{{ e }}</li>{% endfor %}</ul>
                                     {% else %}
                                         {% block result %}
-                                            <span class="portal-success">{% if committed %}{{ r.action|capfirst }}d{% else %}Will {{ r.action }}{% endif %}</span>
+                                            <span class="text-green-700 dark:text-green-400">{% if committed %}{{ r.action|capfirst }}d{% else %}Will {{ r.action }}{% endif %}</span>
                                             {% include "admin/_review_warnings.html" with warnings=r.warnings only %}
                                         {% endblock %}
                                     {% endif %}
@@ -61,7 +61,7 @@
 
     <div class="portal-import">
         <section class="portal-section" aria-labelledby="csv-format">
-            <h3 class="portal-display" id="csv-format">CSV format</h3>
+            <h3 class="text-lg font-semibold mb-2" id="csv-format">CSV format</h3>
             <div class="portal-prose">
                 {% block format %}
                     <p>{{ spec.key_help }} <a class="portal-link" href="?template=1">Download the template</a>, or use <strong>Export CSV</strong> to get the current {{ spec.title }} in this format.</p>
@@ -77,8 +77,8 @@
             </div>
         </section>
         <section class="portal-section" aria-labelledby="csv-upload">
-            <h3 class="portal-display" id="csv-upload" tabindex="-1">{% if results %}Upload another CSV{% else %}Upload CSV{% endif %}</h3>
-            <p class="portal-muted">Check the file to preview each result. Nothing is saved until you confirm the import.</p>
+            <h3 class="text-lg font-semibold mb-2" id="csv-upload" tabindex="-1">{% if results %}Upload another CSV{% else %}Upload CSV{% endif %}</h3>
+            <p class="text-font-default-light dark:text-font-default-dark">Check the file to preview each result. Nothing is saved until you confirm the import.</p>
             <form method="post" enctype="multipart/form-data" novalidate>
                 {% csrf_token %}
                 {% if form.non_field_errors %}{% include "unfold/helpers/messages/error.html" with errors=form.non_field_errors %}{% endif %}

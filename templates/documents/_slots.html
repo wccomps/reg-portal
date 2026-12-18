@@ -11,7 +11,7 @@
   <h3>{{ group.grouper }}</h3>
   {% for slot in group.list %}
   {% with upload_id=slot.anchor %}
-  <article class="upload-row{% if slot.can_upload %} upload-layout{% endif %}" aria-labelledby="{{ upload_id }}{% if not token %} {{ upload_id }}-person{% endif %}">
+  <article{% if slot.can_upload %} class="grid"{% endif %} aria-labelledby="{{ upload_id }}{% if not token %} {{ upload_id }}-person{% endif %}">
     <div>
       <h4 id="{{ upload_id }}">{{ slot.doc_type.name }}</h4>
       {% if not token %}
@@ -24,7 +24,7 @@
       <p><a href="{% url 'documents:template' slot.requirement.pk %}">Download {{ slot.region }}'s blank form (PDF)</a></p>
       {% endif %}
       {% with d=slot.document status=slot.status %}
-      <div class="upload-record">
+      <div>
         <p>
           {% if status == "done" %}<strong class="upload-success">Accepted</strong>
           {% elif status == "rejected" %}<strong class="upload-attention">Needs a new upload</strong>

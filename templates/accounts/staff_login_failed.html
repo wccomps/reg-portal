@@ -2,12 +2,12 @@
 {% block title %}Staff sign-in failed · {{ portal_name }}{% endblock %}
 {% block content %}
 <section class="narrow" aria-labelledby="staff-failure-heading">
-  <header class="account-heading">
+  <header>
     <h1 id="staff-failure-heading">Staff sign-in didn't complete</h1>
   </header>
   <p class="notice">Single sign-on can fail if you cancel it, your staff account has no email address, or its email address is already used by a team account.</p>
   <div class="actions">
-    <a href="{% url 'accounts:staff_login' %}" class="button-link">Try staff sign-in again</a>
+    <a href="{% url 'accounts:staff_login' %}">Try staff sign-in again</a>
     <a href="{% url 'accounts:login' %}">Go to team login</a>
   </div>
 </section>

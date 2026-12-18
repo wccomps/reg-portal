@@ -311,27 +311,28 @@ class CompetitionAdmin(ModelAdmin):
         slots, rows = services.overview(obj)
         if not rows:
             return "No teams take part yet: enter teams (Teams entered tab), and check the team states above."
-        header = format_html_join("", "<th style='padding:4px 8px;text-align:left'>{}</th>", ((s.name,) for s in slots))
+        header = format_html_join("", "<th>{}</th>", ((s.name,) for s in slots))
         body = []
         for team, cells in rows:
             tds = []
             for cell in cells:
                 if cell is None:
-                    tds.append(mark_safe("<td style='padding:4px 8px'>—</td>"))
+                    tds.append(mark_safe("<td>—</td>"))
                 else:
                     tds.append(format_html(
-                        "<td style='padding:4px 8px'><a class='portal-link' href='{}'>✓ {}</a>{}</td>",
+                        "<td><a class='portal-link' href='{}'>✓ {}</a>{}</td>",
                         reverse("competitions:download", args=[cell.pk]),
                         timezone.localtime(cell.uploaded_at).strftime("%b %-d %H:%M"),
                         mark_safe(" <strong>late</strong>") if cell.is_late else "",
                     ))
             body.append(format_html(
-                "<tr><td style='padding:4px 8px'><a class='portal-link' href='{}'>{}</a> {}</td>{}</tr>",
+                "<tr><td><a class='portal-link' href='{}'>{}</a> {}</td>{}</tr>",
                 reverse("admin:teams_team_change", args=[team.pk]), team.team_id, team.school_name,
                 format_html_join("", "{}", ((t,) for t in tds)),
             ))
         return format_html(
-            "<table><thead><tr><th style='padding:4px 8px;text-align:left'>Team</th>{}</tr></thead><tbody>{}</tbody></table>",
+            "<div class='portal-scroll' role='region' aria-label='Team submissions' tabindex='0'>"
+            "<table class='portal-table'><thead><tr><th>Team</th>{}</tr></thead><tbody>{}</tbody></table></div>",
             header, format_html_join("", "{}", ((row,) for row in body)),
         )
 

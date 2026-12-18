@@ -5,6 +5,6 @@
   <h1>No team yet</h1>
   <p>Your account isn't linked to a team as a captain or coach.</p>
   <p>If you received an invitation, open the link in that email instead of registering a second team.</p>
-  {% if registration_available %}<a class="button-link" href="{% url 'teams:register' %}">Register a team</a>{% endif %}
+  {% if registration_available %}<a href="{% url 'teams:register' %}">Register a team</a>{% endif %}
 </section>
 {% endblock %}

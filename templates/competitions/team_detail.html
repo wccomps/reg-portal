@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ competition.name }} · {{ team.team_id }} · {{ portal_name }}{% endblock %}
 {% block content %}
-<div class="upload-page">
+<div>
   <a class="back-link" href="{% url 'competitions:team_list' team.team_id %}">All competitions</a>
   <hgroup>
     <h1>{{ competition.name }}</h1>
@@ -44,19 +44,19 @@
     {% for status in statuses %}
     {% with slot=status.slot slot_id=status.slot.pk|stringformat:"d" %}
     {% with upload_id="submission-"|add:slot_id upload_label=slot.name %}
-    <article class="upload-row{% if can_submit %} upload-layout{% endif %}" aria-labelledby="{{ upload_id }}">
+    <article{% if can_submit %} class="grid"{% endif %} aria-labelledby="{{ upload_id }}">
       <div>
         <h3 id="{{ upload_id }}">{{ slot.name }}</h3>
         <p class="muted" id="{{ upload_id }}-rules">{% if slot.required %}Required{% else %}Optional{% endif %} · {{ slot.types_label }}, up to {{ slot.max_size_mb }} MB</p>
         {% if slot.instructions %}<p class="prose">{{ slot.instructions|linebreaksbr }}</p>{% endif %}
         {% if status.current %}
-        <div class="upload-record">
+        <div>
           <p><strong>Current submission</strong>{% if status.current.is_late %} · <strong class="upload-attention">Late</strong>{% endif %}</p>
           <p><a href="{% url 'competitions:download' status.current.pk %}">{{ status.current.original_name }}</a><br>
             <small class="muted">Uploaded <time datetime="{{ status.current.uploaded_at|date:'c' }}">{{ status.current.uploaded_at|date:"M j, Y g:i A T" }}</time>{% if status.current.uploaded_by %} by {{ status.current.uploaded_by.full_name|default:status.current.uploaded_by.email }}{% endif %}</small></p>
         </div>
         {% else %}
-        <p class="upload-record"><strong>Not uploaded</strong></p>
+        <p><strong>Not uploaded</strong></p>
         {% endif %}
         {% if status.history|length > 1 %}
         <details class="upload-history">

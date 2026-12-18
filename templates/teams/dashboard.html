@@ -6,7 +6,7 @@
     <div>
       <hgroup>
         <h1>Team Info</h1>
-        <p class="team-school">{{ team.school_name }}</p>
+        <p>{{ team.school_name }}</p>
       </hgroup>
       <dl class="team-meta">
         <div><dt>Team ID</dt><dd><code>{{ team.team_id }}</code></dd></div>
@@ -34,7 +34,7 @@
       <ul class="team-checklist" role="list">
         {% for key, label, done in checklist %}
         <li>
-          <span class="team-check-state{% if done %} is-done{% endif %}">{% if done %}Done{% else %}To do{% endif %}</span>
+          <span{% if done %} class="is-done"{% endif %}>{% if done %}Done{% else %}To do{% endif %}</span>
           <div>
             {% if key == "payment" %}Payment{% else %}{{ label }}{% endif %}
             {% if not done %}
@@ -70,7 +70,7 @@
       <h2 id="team-payment" tabindex="-1">Payment</h2>
       <p>Status: <strong>{{ team.get_payment_status_display }}</strong>{% if team.payment_amount %} · {{ team.payment_amount }}{% endif %}</p>
       {% if not team.is_paid %}
-        {% if has_payment_page %}<a href="{% url 'teams:payment' team.team_id %}" class="button-link">How to pay</a>
+        {% if has_payment_page %}<a href="{% url 'teams:payment' team.team_id %}">How to pay</a>
         {% else %}<p>Contact the organizers with your Team ID for payment instructions.</p>{% endif %}
       {% endif %}
     </article>
@@ -97,7 +97,7 @@
       </table>
     </div>
     {% endfor %}
-    {% if documents_total %}<a href="{% url 'documents:team' team.team_id %}" class="text-link">Documents and upload links</a>{% endif %}
+    {% if documents_total %}<a href="{% url 'documents:team' team.team_id %}">Documents and upload links</a>{% endif %}
   </article>
   {% endif %}
 
@@ -112,7 +112,7 @@
       </li>
       {% endfor %}
     </ul>
-    <a href="{% url 'competitions:team_list' team.team_id %}" class="text-link">Competitions and submissions</a>
+    <a href="{% url 'competitions:team_list' team.team_id %}">Competitions and submissions</a>
   </article>
   {% endif %}
 
@@ -122,7 +122,7 @@
     {% if team_answers %}
       <dl class="team-details">{% for label, value in team_answers %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
     {% else %}<p class="muted">Not filled in yet.</p>{% endif %}
-    {% if can_edit_roster %}<a href="{% url 'teams:team_details' team.team_id %}" class="text-link">Edit team details</a>{% endif %}
+    {% if can_edit_roster %}<a href="{% url 'teams:team_details' team.team_id %}">Edit team details</a>{% endif %}
   </article>
   {% endif %}
 

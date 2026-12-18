@@ -3,7 +3,7 @@
 {% block content %}
 <div class="account-login">
   <section aria-labelledby="login-heading">
-    <header class="account-heading">
+    <header>
       <h1 id="login-heading">Log in</h1>
       <p>Team captains and coaches, enter your email and password.</p>
       {% if oidc_enabled or local_staff or emergency_login %}<a class="staff-jump" href="#staff-login-heading">Staff sign-in</a>{% endif %}
@@ -24,7 +24,7 @@
       <p>Joining as a team member? Ask your captain or coach for a private join link. No login is needed.</p>
     </div>
   </section>
-  <section class="account-staff-path" aria-labelledby="staff-login-heading">
+  <section aria-labelledby="staff-login-heading">
     <h2 id="staff-login-heading" tabindex="-1">Staff sign-in</h2>
     <p>For administrators, organizers, graders and viewers.</p>
     {% include "accounts/_staff_sign_in.html" with embedded=True %}

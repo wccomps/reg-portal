@@ -314,22 +314,6 @@ UNFOLD = {
     "ENVIRONMENT": "registration.admin_site.environment_label",
     "DASHBOARD_CALLBACK": "registration.admin_site.dashboard",
     "SHOW_VIEW_ON_SITE": False,
-    "COLORS": {
-        # Tailwind's red palette, matching the logo and Pico's red theme.
-        "primary": {
-            "50": "oklch(97.1% .013 17.38)",
-            "100": "oklch(93.6% .032 17.717)",
-            "200": "oklch(88.5% .062 18.334)",
-            "300": "oklch(80.8% .114 19.571)",
-            "400": "oklch(70.4% .191 22.216)",
-            "500": "oklch(63.7% .237 25.331)",
-            "600": "oklch(57.7% .245 27.325)",
-            "700": "oklch(50.5% .213 27.518)",
-            "800": "oklch(44.4% .177 26.899)",
-            "900": "oklch(39.6% .141 25.723)",
-            "950": "oklch(25.8% .092 26.042)",
-        },
-    },
     "SIDEBAR": {
         "show_search": True,
         "show_all_applications": False,

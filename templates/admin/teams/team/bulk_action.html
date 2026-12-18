@@ -4,8 +4,8 @@
 {% block breadcrumbs %}{% endblock %}
 
 {% block content %}
-<div class="portal-page">
-    <h2 class="portal-title">{{ title }}</h2>
+<div class="py-4">
+    <h2 class="text-2xl font-semibold mb-4">{{ title }}</h2>
     <form method="post" novalidate>
         {% csrf_token %}
         <input type="hidden" name="action" value="{{ action_name }}">
@@ -19,8 +19,8 @@
         </div>
 
         {% if rows %}
-            <section class="portal-section portal-bulk-review" aria-labelledby="bulk-review">
-                <h3 class="portal-display" id="bulk-review">Review selected teams</h3>
+            <section class="portal-section my-4" aria-labelledby="bulk-review">
+                <h3 class="text-lg font-semibold mb-2" id="bulk-review">Review selected teams</h3>
                 <div class="portal-scroll portal-review" role="region" aria-labelledby="bulk-review" tabindex="0">
                     <table class="portal-table" role="table">
                         <thead role="rowgroup"><tr role="row">

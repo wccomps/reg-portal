@@ -1,18 +1,18 @@
 {% extends "base.html" %}
 {% block content %}
-<section class="welcome">
+<section>
   <h1>{{ portal_name }}</h1>
-  {% if intro %}<div class="intro prose">{{ intro }}</div>{% endif %}
+  {% if intro %}<div class="prose">{{ intro }}</div>{% endif %}
   {% if registration_available %}
     <div class="actions">
-      <a href="{% url 'teams:register' %}" class="button-link">Register a team</a>
-      <a href="{% url 'accounts:login' %}" class="text-link">Log in</a>
+      <a href="{% url 'teams:register' %}">Register a team</a>
+      <a href="{% url 'accounts:login' %}">Log in</a>
     </div>
   {% else %}
-    <p class="closed">Team registration is currently closed.</p>
+    <p>Team registration is currently closed.</p>
     <div class="actions">
-      <a href="{% url 'accounts:login' %}" class="button-link">Log in</a>
-      <a href="{% url 'event_list' %}" class="text-link">View events</a>
+      <a href="{% url 'accounts:login' %}">Log in</a>
+      <a href="{% url 'event_list' %}">View events</a>
     </div>
   {% endif %}
 </section>
@@ -20,7 +20,7 @@
 <section>
   <div class="calendar-heading">
     <h2>Upcoming events</h2>
-    <a href="{% url 'event_list' %}" class="text-link">See all events</a>
+    <a href="{% url 'event_list' %}">See all events</a>
   </div>
   {% for event in events %}{% include "events/_card.html" with heading="h3" %}{% endfor %}
 </section>

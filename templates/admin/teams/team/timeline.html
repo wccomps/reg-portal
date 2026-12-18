@@ -1,20 +1,20 @@
 {% if team %}
-<section class="portal-section portal-timeline" aria-labelledby="team-timeline">
-    <h2 class="portal-display" id="team-timeline">Timeline</h2>
+<section class="portal-section my-8" aria-labelledby="team-timeline">
+    <h2 class="text-lg font-semibold mb-2" id="team-timeline">Timeline</h2>
     {% if events %}
         <ol class="portal-timeline-list">
             {% for e in events %}
                 <li>
-                    <p class="portal-muted">
+                    <p class="text-font-default-light dark:text-font-default-dark">
                         <time datetime="{{ e.created_at|date:'c' }}">{{ e.created_at|date:"M j, Y H:i" }}</time>
-                        {% if e.actor %}<span class="portal-event-actor">{{ e.actor.email }}</span>{% endif %}
+                        {% if e.actor %}<span class="ml-1">{{ e.actor.email }}</span>{% endif %}
                     </p>
                     <p>{{ e.message }}</p>
                 </li>
             {% endfor %}
         </ol>
     {% else %}
-        <p class="portal-muted">Nothing yet.</p>
+        <p class="text-font-default-light dark:text-font-default-dark">Nothing yet.</p>
     {% endif %}
 </section>
 {% endif %}

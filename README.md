@@ -269,11 +269,11 @@ an error if any attempted deletions failed; it can also run periodically.
 
 - **Logo:** `static/img/logo.webp` (1024px original), with PNG sizes generated from it: `favicon-32.png`,
   `favicon-64.png`, `apple-touch-icon.png` and `logo-512.png`. To change the logo, replace these files.
-- **Public, team and staff pages:** Pico CSS 2.1.1, Source Serif 4 and the portal styles are served
-  locally. Light and dark mode follow the visitor's system setting. Team status and event category
+- **Public, team and staff pages:** Pico Red 2.1.1 is served locally and uses system fonts.
+  Light and dark mode follow the visitor's system setting. Team status and event category
   markers use the colours chosen in the admin portal.
 - **Configuration pages:** [django-unfold](https://unfoldadmin.com), set up in `UNFOLD` in `registration/settings.py`
-  (logo, sidebar groups, Tailwind's red palette to match, "Development" badge when `DJANGO_DEBUG` is on). It's installed as
+  (logo, sidebar groups, "Development" badge when `DJANGO_DEBUG` is on). It's installed as
   `unfold.apps.BasicAppConfig` on purpose: Unfold's default app config replaces `admin.site`, which would drop the
   role-based access check in `registration/admin_site.py`.
 

@@ -1,83 +1,9 @@
-.account-login {
-  display: grid;
-  gap: 2rem;
-  max-inline-size: 54rem;
-  margin-inline: auto;
-}
+.account-login { display: grid; gap: var(--pico-spacing); }
+.account-support { margin-block-start: var(--pico-spacing); }
+.staff-jump { display: inline-block; margin-bottom: var(--pico-spacing); }
+.privacy-policy { margin-inline: auto; }
 
-.account-heading {
-  margin-block-end: 1.5rem;
-}
-
-.account-heading > :last-child {
-  margin-block-end: 0;
-}
-
-.account-heading p,
-.account-support {
-  color: var(--muted);
-}
-
-.account-support {
-  display: grid;
-  gap: 0.4rem;
-  margin-block-start: 1.5rem;
-  padding-block-start: 1rem;
-  border-block-start: 1px solid var(--line);
-  font-size: 0.9rem;
-}
-
-.account-support p {
-  margin: 0;
-}
-
-.account-staff-path {
-  padding-block-start: 1.5rem;
-  border-block-start: 1px solid var(--line);
-}
-
-.account-details dd {
-  margin-inline-start: 0;
-}
-
-.account-details dt {
-  font-weight: 600;
-}
-
-.account-details dd + dt {
-  margin-block-start: 0.75rem;
-}
-
-.privacy-policy {
-  margin-inline: auto;
-}
-
-.privacy-policy-copy :is(h2, h3) {
-  margin-block-start: 2rem;
-}
-
-.privacy-policy-copy > p:first-child > em:only-child {
-  color: var(--muted);
-}
-
-.privacy-policy-copy :is(th, td) {
-  padding-inline: clamp(0.25rem, 1.4vw, 0.75rem);
-  font-size: 0.9rem;
-  vertical-align: top;
-}
-
-@media (min-width: 46rem) {
+@media (min-width: 48rem) {
   .staff-jump { display: none; }
-  .account-login {
-    grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-    gap: 3rem;
-  }
-
-  .account-staff-path {
-    align-self: start;
-    padding-block-start: 0;
-    padding-inline-start: 2rem;
-    border-block-start: 0;
-    border-inline-start: 1px solid var(--line);
-  }
+  .account-login { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 3rem; }
 }
