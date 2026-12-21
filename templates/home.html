@@ -5,13 +5,13 @@
   {% if intro %}<div class="intro prose">{{ intro }}</div>{% endif %}
   {% if registration_available %}
     <div class="actions">
-      <a href="{% url 'teams:register' %}" class="button-link">Register a team</a>
+      <a href="{% url 'teams:register' %}" role="button">Register a team</a>
       <a href="{% url 'accounts:login' %}" class="text-link">Log in</a>
     </div>
   {% else %}
     <p class="closed">Team registration is currently closed.</p>
     <div class="actions">
-      <a href="{% url 'accounts:login' %}" class="button-link">Log in</a>
+      <a href="{% url 'accounts:login' %}" role="button">Log in</a>
       <a href="{% url 'event_list' %}" class="text-link">View events</a>
     </div>
   {% endif %}

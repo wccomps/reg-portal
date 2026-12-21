@@ -703,7 +703,7 @@ class RegistrationValidationTests(TestCase):
         Season.objects.update(registration_open=False)
         login_url = reverse("accounts:login")
         page = self.client.get(url)
-        self.assertContains(page, f'href="{login_url}" class="button-link secondary outline"')
+        self.assertContains(page, f'href="{login_url}" role="button" class="secondary outline"')
         self.assertNotContains(page, reverse("accounts:login", query={"next": url}))
         response = self.client.post(login_url, {"username": self.existing.captain.email, "password": PASSWORD})
         self.assertRedirects(response, reverse("teams:dashboard"), fetch_redirect_response=False)
@@ -1816,7 +1816,7 @@ class TeamDetailsPlacementTests(TestCase):
 
 
 class StaffVerifyTests(TestCase):
-    """Organizers of the team's region and administrators can mark a captain or coach verified."""
+    """Organizers of the team's region and administrators can mark anyone on the team verified."""
 
     def setUp(self):
         self.team = services.register_team(Season.current(), registration())
@@ -1857,10 +1857,17 @@ class StaffVerifyTests(TestCase):
         self.captain.refresh_from_db()
         self.assertFalse(self.captain.is_verified)
 
-    def test_only_captains_and_coaches(self):
+    def test_any_team_member_can_be_marked_verified(self):
         team = services.register_team(Season.current(), registration(
             school_name="Other College", captain_email="cap2@example.edu", coach_email="coach2@example.edu",
             members=(("Ana Ruiz", "ana@example.edu", None, {}),)))
         student = team.members.get(email="ana@example.edu")
+        self.client.force_login(west_organizer())
+        page = self.client.get(reverse("admin:teams_team_change", args=[team.pk]))
+        verify_url = reverse("admin:teams_team_verify", args=[team.pk, student.pk])
+        self.assertContains(page, verify_url)
+        self.client.post(verify_url)
+        student.refresh_from_db()
+        self.assertTrue(student.is_verified)
         with self.assertRaises(TeamRuleError):
-            services.staff_verify(student, actor=None)
+            services.staff_verify(student, actor=None)  # already verified

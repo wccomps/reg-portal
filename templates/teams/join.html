@@ -11,7 +11,7 @@
   {% elif full %}
     <p class="notice">This team's roster is full ({{ rules.summary }}). Ask your team captain or coach.</p>
   {% else %}
-    <p>Enter your own name and email to join the roster. You don’t need an account. Keep this link within your team.</p>
+    <p>Enter your own name and email to join the roster. Keep this link within your team.</p>
     <form method="post" novalidate>{% csrf_token %}
       {% include "form_fields.html" %}
       {% include "_privacy_notice.html" %}

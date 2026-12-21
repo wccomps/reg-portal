@@ -4,6 +4,12 @@
     <section class="portal-section" aria-labelledby="team-status">
         <h2 class="portal-display" id="team-status">Status</h2>
         <p>{% include "unfold/helpers/label.html" with text=team.state.name variant="primary" %}</p>
+        <dl class="portal-facts">
+            <div><dt>Team ID</dt><dd><code>{{ team.team_id }}</code></dd></div>
+            <div><dt>Season</dt><dd>{{ team.season }}</dd></div>
+            <div><dt>Regional</dt><dd>{{ team.region }}</dd></div>
+            <div><dt>Registered</dt><dd>{{ team.created_at|date:"M j, Y" }}</dd></div>
+        </dl>
         <ul class="portal-checklist">
             {% for key, label, done in checklist %}
                 <li>
@@ -61,14 +67,14 @@
         </ul>
     </section>
 
-    <section class="portal-section portal-team-contacts" aria-labelledby="team-contacts">
-        <h2 class="portal-display" id="team-contacts">Contacts</h2>
+    <section class="portal-section portal-team-contacts" aria-labelledby="team-people">
+        <h2 class="portal-display" id="team-people">People</h2>
         {% if can_manage %}{% url 'admin:teams_team_coach' team.pk as coach_url %}{% endif %}
         <ul class="portal-contacts">
-            {% for m in contacts %}
+            {% for m in people %}
                 <li>
                     <div>
-                        <p><strong>{{ m.full_name }}</strong> <span class="portal-muted">· {{ m.get_kind_display }}</span></p>
+                        <p><strong>{{ m.full_name }}</strong> <span class="portal-muted">· {{ m.get_kind_display }}{% if m.is_alternate %} (alternate){% endif %}</span></p>
                         <p>{{ m.email }}</p>
                         {% if m.is_verified %}<p class="portal-success">Verified</p>
                         {% elif m.declined_at %}<p class="portal-warning">Declined the invitation</p>
@@ -77,11 +83,11 @@
                     {% if can_manage and not m.is_verified or can_manage and m.kind == "coach" %}
                         <div class="portal-actions">
                             {% if not m.is_verified %}
-                                <form method="post" action="{% url 'admin:teams_team_resend' team.pk m.pk %}">
+                                {% if m.kind != "member" %}<form method="post" action="{% url 'admin:teams_team_resend' team.pk m.pk %}">
                                     {% csrf_token %}
                                     {% if m.declined_at %}<p class="portal-muted">Reinviting restores this coach as pending.</p>{% endif %}
                                     {% component "unfold/components/button.html" with submit=1 variant="default" size="sm" %}{% if m.declined_at %}Reinvite coach<span class="sr-only"> {{ m.full_name }}</span>{% else %}{% if m.kind == "coach" %}Resend invite{% else %}Resend verification{% endif %}<span class="sr-only"> to {{ m.full_name }}</span>{% endif %}{% endcomponent %}
-                                </form>
+                                </form>{% endif %}
                                 {% if not m.declined_at %}
                                     <form method="post" action="{% url 'admin:teams_team_verify' team.pk m.pk %}" onsubmit="return confirm('Mark {{ m.email|escapejs }} as verified without them clicking the link? Only do this if you know the address is theirs.')">
                                         {% csrf_token %}
@@ -102,7 +108,7 @@
                     {% endif %}
                 </li>
             {% empty %}
-                <li><p class="portal-muted">No contacts yet.</p></li>
+                <li><p class="portal-muted">No one on the team yet.</p></li>
             {% endfor %}
         </ul>
         {% if can_manage %}

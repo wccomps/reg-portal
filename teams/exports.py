@@ -83,6 +83,6 @@ def roster_csv(teams, filename="teams.csv"):
                 team.region.name, role, person.full_name, person.email,
                 "yes" if person.is_graduate else "",
                 team.team_id, team.state.name,
-                ("yes" if person.is_verified else "no") if person.kind != person.Kind.MEMBER else "",
+                "yes" if person.is_verified else "no",
             ])
     return response

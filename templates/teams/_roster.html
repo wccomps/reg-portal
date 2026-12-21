@@ -3,8 +3,8 @@
   <p class="team-roster-rules">Team rules for {{ team.region }}: {{ rules.summary }}.</p>
   {% if team.roster|length < rules.max_students or can_add_coach %}
   <div class="actions team-roster-toolbar">
-    {% if team.roster|length < rules.max_students %}<a href="{% url 'teams:member_add' team.team_id %}" class="button-link">Add team member</a>{% endif %}
-    {% if can_add_coach %}<a href="{% url 'teams:coach_add' team.team_id %}" class="button-link secondary outline">Add coach</a>{% endif %}
+    {% if team.roster|length < rules.max_students %}<a href="{% url 'teams:member_add' team.team_id %}" role="button">Add team member</a>{% endif %}
+    {% if can_add_coach %}<a href="{% url 'teams:coach_add' team.team_id %}" role="button" class="secondary outline">Add coach</a>{% endif %}
   </div>
   {% endif %}
 {% endif %}

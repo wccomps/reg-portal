@@ -5,26 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <title>{% block title %}{{ portal_name }}{% endblock %}</title>
-  <link rel="preload" href="{% static 'fonts/source-serif-4-latin-700.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'css/pico.red.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/portal.css' %}">
-  {% with area=request.resolver_match.namespace %}
-    {% if area == 'teams' %}<link rel="stylesheet" href="{% static 'css/teams.css' %}">
-    {% elif area == 'competitions' or area == 'documents' %}<link rel="stylesheet" href="{% static 'css/uploads.css' %}">
-    {% elif area == 'accounts' or area == 'staff' or area == 'admin' or request.resolver_match.url_name == 'privacy' %}<link rel="stylesheet" href="{% static 'css/accounts.css' %}">
-    {% else %}<link rel="stylesheet" href="{% static 'css/events.css' %}">{% endif %}
-  {% endwith %}
   {% if site_logo_url %}<link rel="icon" href="{{ site_logo_url }}">
   <link rel="apple-touch-icon" href="{{ site_logo_url }}">{% endif %}
 </head>
 <body>
 <a href="#main" class="skip">Skip to content</a>
-<header class="masthead">
-  <nav class="container" aria-label="Main">
-    <a class="brand" href="{% url 'home' %}">
-      {% if site_logo_url %}<img src="{{ site_logo_url }}" alt="" width="48" height="48">{% endif %}
-      <span>{{ portal_name }}</span>
-    </a>
+<header class="container">
+  <nav aria-label="Main">
+    <ul><li><a href="{% url 'home' %}" class="contrast">{% if site_logo_url %}<img src="{{ site_logo_url }}" alt="" width="44" height="44"> {% endif %}<strong>{{ portal_name }}</strong></a></li></ul>
     <ul>
       <li><a href="{% url 'event_list' %}"{% if request.resolver_match.url_name == 'event_list' %} aria-current="page"{% endif %}>Events</a></li>
       {% if user.is_authenticated %}
@@ -33,7 +23,7 @@
         <li><form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<input type="submit" class="secondary outline" value="Log out" title="Log out {{ user.email }}"></form></li>
       {% else %}
         {% if registration_available %}<li><a href="{% url 'teams:register' %}"{% if request.resolver_match.url_name == 'register' %} aria-current="page"{% endif %}>Register</a></li>{% endif %}
-        <li><a href="{% if registration_login_url %}{{ registration_login_url }}{% else %}{% url 'accounts:login' %}{% endif %}" class="button-link secondary outline"{% if request.resolver_match.url_name == 'login' %} aria-current="page"{% endif %}>Log in</a></li>
+        <li><a href="{% if registration_login_url %}{{ registration_login_url }}{% else %}{% url 'accounts:login' %}{% endif %}" role="button" class="secondary outline"{% if request.resolver_match.url_name == 'login' %} aria-current="page"{% endif %}>Log in</a></li>
       {% endif %}
     </ul>
   </nav>
@@ -42,9 +32,8 @@
   {% for m in messages %}<div class="notice" role="{% if m.level_tag == 'error' %}alert{% else %}status{% endif %}">{% if m.level_tag == 'error' %}<strong>Error:</strong> {% endif %}{{ m }}</div>{% endfor %}
   {% block content %}{% endblock %}
 </main>
-<footer class="colophon container">
-  <small>Made by WCCOMPS (WRCCDC)</small>
-  <small><a href="{% url 'privacy' %}">Privacy policy</a></small>
+<footer class="container">
+  <small>Made by WCCOMPS (WRCCDC) · <a href="{% url 'privacy' %}">Privacy policy</a></small>
 </footer>
 <script src="{% static 'js/forms.js' %}" defer></script>
 </body>

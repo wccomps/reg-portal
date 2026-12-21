@@ -213,7 +213,7 @@ class TeamAdmin(ModelAdmin):
     actions_list = ["export_all_csv", "import_csv"]
     readonly_fields = ["team_id", "season", "state", "created_at"]
     fieldsets = [
-        (None, {"fields": ["team_id", "season", "state", "created_at"]}),
+        # Team ID, season, status and registration date are shown above the form, in the status panel.
         ("School", {"fields": ["school_name", "school_city", "school_state", "region"]}),
         ("Payment", {"fields": ["payment_status", "payment_amount", "payment_reference"]}),
     ]
@@ -753,7 +753,7 @@ class TeamAdmin(ModelAdmin):
                 "can_move": services.can_move_team(request.user, team),
                 "checklist": services.checklist(team),
                 "transitions": [(t, services.transition_warnings(team, t)) for t in transitions],
-                "contacts": team.contacts,
+                "people": [*team.contacts, *(m for m in team.roster if m.kind == m.Kind.MEMBER)],
                 "roster_open": services.roster_status(team, for_staff=True),
                 "rules": team_rules_mod.team_rules(team),
                 "events": team.events.select_related("actor")[:200],

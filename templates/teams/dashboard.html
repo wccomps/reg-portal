@@ -70,7 +70,7 @@
       <h2 id="team-payment" tabindex="-1">Payment</h2>
       <p>Status: <strong>{{ team.get_payment_status_display }}</strong>{% if team.payment_amount %} · {{ team.payment_amount }}{% endif %}</p>
       {% if not team.is_paid %}
-        {% if has_payment_page %}<a href="{% url 'teams:payment' team.team_id %}" class="button-link">How to pay</a>
+        {% if has_payment_page %}<a href="{% url 'teams:payment' team.team_id %}" role="button">How to pay</a>
         {% else %}<p>Contact the organizers with your Team ID for payment instructions.</p>{% endif %}
       {% endif %}
     </article>

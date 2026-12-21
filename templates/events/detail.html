@@ -17,6 +17,6 @@
     <h2>Leading up to it</h2>
     <ul>{% for e in includes %}<li><a href="{% url 'event_detail' e.pk %}{{ calendar_suffix }}">{{ e.title }}</a> · {{ e|event_when }}</li>{% endfor %}</ul>
   {% endif %}
-  {% if event.link_url %}<footer><a href="{{ event.link_url }}" class="button-link" rel="noopener noreferrer">{{ event.link_label|default:"More information" }}</a></footer>{% endif %}
+  {% if event.link_url %}<footer><a href="{{ event.link_url }}" role="button" rel="noopener noreferrer">{{ event.link_label|default:"More information" }}</a></footer>{% endif %}
 </article>
 {% endblock %}

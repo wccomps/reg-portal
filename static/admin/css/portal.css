@@ -1,22 +1,14 @@
-@font-face {
-    font-family: 'Source Serif 4';
-    font-weight: 700;
-    font-display: swap;
-    src: url('../../fonts/source-serif-4-latin-700.woff2') format('woff2');
-}
-
 :root {
     --portal-paper: var(--color-white);
-    --portal-canvas: #fcfaf6;
+    --portal-canvas: var(--color-base-50);
     --portal-ink: var(--color-font-important-light);
     --portal-muted: var(--color-font-default-light);
-    --portal-line: #e5ddd3;
+    --portal-line: var(--color-base-200);
     --portal-link: var(--color-primary-700);
     --portal-success: var(--color-green-800);
     --portal-warning: var(--color-orange-800);
     --portal-error: var(--color-red-800);
     --portal-warn-wash: var(--color-orange-50);
-    --portal-display: 'Source Serif 4', Georgia, serif;
 }
 
 .dark {
@@ -78,7 +70,7 @@ div:has(> #header-inner) {
     overflow-wrap: anywhere;
 }
 
-.portal-title, .portal-display, .portal-dashboard #content-related > h2 { font-family: var(--portal-display); font-weight: 700; }
+.portal-title, .portal-display, .portal-dashboard #content-related > h2 { font-weight: 600; }
 .portal-dashboard { container-type: inline-size; }
 .portal-title { font-size: 2rem; margin-block-end: 1.5rem; }
 .portal-display, .portal-dashboard #content-related > h2 { font-size: 1.375rem; }
@@ -269,3 +261,7 @@ nav[id^="related-widget-wrapper-"] > a > span {
     overflow: visible !important;
     text-overflow: clip !important;
 }
+
+.portal-facts { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-block: .75rem; }
+.portal-facts dt { color: var(--portal-muted); font-size: .8125rem; }
+.portal-facts dd { color: var(--portal-ink); font-weight: 600; }

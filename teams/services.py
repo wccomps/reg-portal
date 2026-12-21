@@ -406,10 +406,8 @@ def mark_verified(member, user=None):
 @transaction.atomic
 def staff_verify(member, *, actor):
     """An organizer or administrator confirms the address themselves (e.g. the link email never
-    arrived). Only captains and coaches verify; the person's account isn't touched."""
+    arrived). Works for anyone on the team; the person's account isn't touched."""
     _lock_member(member)
-    if member.kind not in (TeamMember.Kind.CAPTAIN, TeamMember.Kind.COACH):
-        raise TeamRuleError("Only the captain and coaches verify their emails.")
     if member.declined_at:
         raise TeamRuleError("This invitation was declined.")
     if member.is_verified:
