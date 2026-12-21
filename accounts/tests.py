@@ -324,6 +324,53 @@ class LocalStaffTests(TestCase):
         self.assertContains(response, "SSO accounts were skipped.")
         self.assertEqual([email.to for email in mail.outbox], [[delivered.email]])
 
+    def test_user_page_resends_the_invite_and_gives_a_link(self):
+        from core.models import AuditEvent
+
+        self.client.force_login(User.objects.create_superuser(email="root@localhost.test"))
+        new = User.objects.create_user(email="new@wccomps.org", full_name="Amelia Example")
+        page = self.client.get(reverse("admin:accounts_user_change", args=[new.pk]))
+        resend_url = reverse("admin:accounts_user_resend_invite", args=[new.pk])
+        link_url = reverse("admin:accounts_user_get_link", args=[new.pk])
+        self.assertContains(page, resend_url)
+        self.assertContains(page, link_url)
+
+        self.assertEqual(self.client.get(resend_url).status_code, 200)  # asks first
+        self.assertEqual(len(mail.outbox), 0)
+        self.client.post(resend_url)
+        self.assertEqual([email.to for email in mail.outbox], [[new.email]])
+        self.assertIn("48 hours", mail.outbox[0].body)
+
+        link = self.client.post(link_url).context_data["link"]
+        self.assertIn("/password/reset/", link)
+        self.assertEqual(self.client.get(link[link.index("/", 8):]).status_code, 302)  # opens the set-password form
+        kinds = set(AuditEvent.objects.filter(message__contains=new.email).values_list("kind", flat=True))
+        self.assertEqual(kinds, {"staff.invited", "staff.link_shared"})
+
+    def test_admin_can_mark_a_staff_account_verified(self):
+        from core.models import AuditEvent
+
+        self.client.force_login(User.objects.create_superuser(email="root@localhost.test"))
+        new = User.objects.create_user(email="new@wccomps.org")
+        url = reverse("admin:accounts_user_mark_verified", args=[new.pk])
+        self.assertContains(self.client.get(reverse("admin:accounts_user_change", args=[new.pk])), url)
+        self.client.post(url)
+        new.refresh_from_db()
+        self.assertIsNotNone(new.email_verified_at)
+        self.assertTrue(AuditEvent.objects.filter(kind="staff.verified", message__contains=new.email).exists())
+        self.assertNotContains(self.client.get(reverse("admin:accounts_user_change", args=[new.pk])), url)
+
+    def test_only_administrators_can_use_the_user_page_buttons(self):
+        peer = User.objects.create_user(email="peer@wccomps.org", staff_groups=["circus-org-west"])
+        self.client.force_login(self.user)  # an organizer for the same region
+        for name in ("admin:accounts_user_mark_verified", "admin:accounts_user_resend_invite", "admin:accounts_user_get_link"):
+            response = self.client.post(reverse(name, args=[peer.pk]))
+            self.assertIn(response.status_code, (302, 403, 404))
+            self.assertNotIn("link", getattr(response, "context_data", None) or {})
+        peer.refresh_from_db()
+        self.assertIsNone(peer.email_verified_at)
+        self.assertEqual(len(mail.outbox), 0)
+
     def test_addstaff_command(self):
         from io import StringIO
 
