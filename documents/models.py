@@ -65,12 +65,14 @@ class PendingFileDeletion(models.Model):
         if connections[using].vendor == "sqlite":
             import fcntl
 
-            if not pending.exists():
+            db = connections[using]
+            memory = db.is_in_memory_db()
+            # An in-memory database (tests) fails at once instead of waiting when
+            # another thread is writing, so only check outside the lock on disk.
+            if not memory and not pending.exists():
                 return
             # Coordinate beside the database, without requiring list permission
             # on the media volume or holding SQLite's writer during storage I/O.
-            db = connections[using]
-            memory = db.is_in_memory_db()
             with _memory_cleanup_lock if memory else open(f"{db.settings_dict['NAME']}.cleanup.lock", "a") as lock:
                 if not memory:
                     fcntl.flock(lock, fcntl.LOCK_EX)

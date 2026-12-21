@@ -429,10 +429,13 @@ def staff_verify(member, *, actor):
 def staff_link(member, *, actor):
     """A fresh link that staff pass on themselves (text, chat) when email isn't getting through.
 
-    The same link the email would carry: a coach, or a captain with no account yet, gets the
-    invitation to set up their account; anyone else the verification link. Recorded on the
+    Coaches and captains only. The same link the email would carry: a coach, or a captain with
+    no account yet, gets the invitation to set up their account; a captain with one, the
+    verification link. Recorded on the
     timeline, since whoever holds it can act as that person until it expires."""
     _lock_member(member)
+    if member.kind == TeamMember.Kind.MEMBER:
+        raise TeamRuleError("Links are only for coaches and captains. Resend the email or mark them verified instead.")
     if member.declined_at:
         raise TeamRuleError("This coach declined the invitation. Reinvite them first.")
     if member.is_verified:

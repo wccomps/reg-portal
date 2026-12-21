@@ -1899,16 +1899,27 @@ class StaffLinkTests(TestCase):
         self.assertIn(self.coach.email, event.message)
         self.assertEqual(len(mail.outbox), 0)  # nothing emailed
 
-    def test_student_link_verifies_them(self):
+    def test_captain_link_verifies_them(self):
+        captain = self.team.captain
         self.client.force_login(west_organizer())
-        link = self.client.post(self.link_url(self.student)).context["link"]
+        link = self.client.post(self.link_url(captain)).context["link"]
         self.client.logout()
         self.client.get(link[link.index("/", 8):])
-        self.student.refresh_from_db()
-        self.assertTrue(self.student.is_verified)
+        captain.refresh_from_db()
+        self.assertTrue(captain.is_verified)
         used = self.team.events.get(kind="member.verified")
         self.assertIn("with a link from staff", used.message)
         self.assertTrue(used.data["via_staff_link"])
+
+    def test_students_get_no_link(self):
+        self.client.force_login(west_organizer())
+        page = self.client.get(reverse("admin:teams_team_change", args=[self.team.pk]))
+        self.assertNotContains(page, self.link_url(self.student))
+        self.assertContains(page, reverse("admin:teams_team_verify", args=[self.team.pk, self.student.pk]))
+        self.assertNotIn("link", getattr(self.client.post(self.link_url(self.student)), "context", None) or {})
+        with self.assertRaises(TeamRuleError):
+            services.staff_link(self.student, actor=None)
+        self.assertFalse(self.team.events.filter(kind="member.link_shared").exists())
 
     def test_audit_log_shows_taking_and_using_a_link(self):
         organizer = west_organizer()
@@ -1943,9 +1954,9 @@ class StaffLinkTests(TestCase):
         self.assertEqual(self.client.post(self.link_url(self.coach)).status_code, 200)
 
     def test_not_for_people_already_verified(self):
-        services.staff_verify(self.student, actor=None)
+        services.staff_verify(self.team.captain, actor=None)
         with self.assertRaises(TeamRuleError):
-            services.staff_link(self.student, actor=None)
+            services.staff_link(self.team.captain, actor=None)
 
     def test_staff_can_create_and_turn_off_the_join_link(self):
         self.client.force_login(west_organizer())

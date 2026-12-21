@@ -1,11 +1,12 @@
 """Local staff accounts: created by administrators, password set by the person."""
 
+from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.urls import reverse
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
-from core.emails import absolute_url, send_system_email
+from core.emails import absolute_url, lifetime, send_system_email
 
 from .models import RoleMapping, User
 
@@ -37,5 +38,5 @@ def send_welcome(user):
         user.email,
         "Your staff account",
         "staff_welcome",
-        {"user": user, "link": set_password_link(user)},
+        {"user": user, "link": set_password_link(user), "lifetime": lifetime(settings.PASSWORD_RESET_TIMEOUT)},
     )

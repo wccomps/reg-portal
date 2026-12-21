@@ -7,4 +7,4 @@ Choose your password here:
 
 Then sign in at {{ site_url }}/login/ with {{ user.email }}.
 
-If this link expires before you set your first password, ask your administrator to resend the setup email.
+This link works for {{ lifetime }}. If it expires before you set your first password, ask your administrator to resend the setup email.
