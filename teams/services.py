@@ -16,7 +16,7 @@ from django.utils import timezone
 
 from accounts.roles import ALL_REGIONS, Role, has_role, region_scope
 from core import custom_fields, rules as team_rules_mod
-from core.emails import absolute_url, send_system_email
+from core.emails import absolute_url, lifetime, send_system_email
 from core.models import CustomField, PortalSettings, Season, TeamState, TeamTransition, log_event
 
 from . import team_ids
@@ -148,10 +148,14 @@ def _check_new_email(team, email):
 # Tokens --------------------------------------------------------------------
 
 
-def make_member_token(member):
+def make_member_token(member, *, from_staff=False):
     # The email is part of the token so replacing a coach's address
-    # invalidates links sent to the old one.
-    return signing.dumps({"m": member.pk, "e": member.email}, salt=TOKEN_SALT)
+    # invalidates links sent to the old one. Links staff hand out themselves
+    # are marked, so using one shows in the audit log.
+    data = {"m": member.pk, "e": member.email}
+    if from_staff:
+        data["s"] = 1
+    return signing.dumps(data, salt=TOKEN_SALT)
 
 
 def member_from_token(token):
@@ -163,6 +167,7 @@ def member_from_token(token):
     member = TeamMember.objects.select_related("team").filter(pk=data.get("m")).first()
     if member is None or member.email != data.get("e"):
         return None
+    member.via_staff_link = bool(data.get("s"))
     return member
 
 
@@ -332,7 +337,7 @@ def send_captain_invite(captain, *, actor=None):
         captain.email,
         f"Your team {team.team_id} is registered: set up your account",
         "captain_invite",
-        {"captain": captain, "team": team, "link": link},
+        {"captain": captain, "team": team, "link": link, "lifetime": lifetime(settings.VERIFICATION_MAX_AGE)},
     ):
         _record_delivery(captain, actor, "captain.invited", "Captain invitation")
 
@@ -344,7 +349,8 @@ def send_verification(member, *, actor=None):
         member.email,
         f"Verify your email for team {member.team.team_id}",
         "verify_email",
-        {"member": member, "team": member.team, "link": link},
+        {"member": member, "team": member.team, "link": link,
+         "lifetime": lifetime(settings.VERIFICATION_MAX_AGE)},
     ):
         _record_delivery(member, actor, "member.verification_sent", "Verification email")
 
@@ -357,7 +363,8 @@ def send_coach_invite(coach, *, actor=None):
         coach.email,
         f"You've been listed as coach for team {team.team_id}",
         "coach_invite",
-        {"coach": coach, "team": team, "captain": team.captain, "link": link},
+        {"coach": coach, "team": team, "captain": team.captain, "link": link,
+         "lifetime": lifetime(settings.VERIFICATION_MAX_AGE)},
     ):
         _record_delivery(coach, actor, "coach.invited", "Coach invitation")
 
@@ -375,6 +382,9 @@ def resend(member, *, actor=None):
     team = member.team
     if actor and not (can_manage_team(actor, team) or member_role_for(actor, team)):
         raise PermissionDenied
+    # The team can re-invite its coaches; a new verification link comes only from organizers and administrators.
+    if actor and member.kind != TeamMember.Kind.COACH and not can_manage_team(actor, team):
+        raise PermissionDenied
     if member.is_verified:
         raise TeamRuleError(f"{member.email} is already verified.")
     if member.kind == TeamMember.Kind.COACH:
@@ -390,7 +400,7 @@ def resend(member, *, actor=None):
         else:
             send_verification(member, actor=actor)
     else:
-        raise TeamRuleError("Only the captain and coaches verify their emails.")
+        send_verification(member, actor=actor)
 
 
 @transaction.atomic
@@ -415,6 +425,32 @@ def staff_verify(member, *, actor):
     _mark_verified(member, None, actor=actor)
 
 
+@transaction.atomic
+def staff_link(member, *, actor):
+    """A fresh link that staff pass on themselves (text, chat) when email isn't getting through.
+
+    The same link the email would carry: a coach, or a captain with no account yet, gets the
+    invitation to set up their account; anyone else the verification link. Recorded on the
+    timeline, since whoever holds it can act as that person until it expires."""
+    _lock_member(member)
+    if member.declined_at:
+        raise TeamRuleError("This coach declined the invitation. Reinvite them first.")
+    if member.is_verified:
+        raise TeamRuleError(f"{member.email} is already verified.")
+    if member.kind == TeamMember.Kind.COACH or (member.kind == TeamMember.Kind.CAPTAIN and member.user is None):
+        link = absolute_url(reverse("teams:invite", args=[make_member_token(member, from_staff=True)]))
+        what = "invitation"
+    else:
+        link = absolute_url(reverse("teams:verify", args=[make_member_token(member, from_staff=True)]))
+        what = "verification"
+    log_event(
+        "member.link_shared",
+        f"Staff took {'an' if what == 'invitation' else 'a'} {what} link for {member.email} to send themselves.",
+        team=member.team, actor=actor, link=what,
+    )
+    return link, what
+
+
 def _mark_verified(member, user, *, actor=None):
     now = timezone.now()
     member.email_verified_at = now
@@ -424,11 +460,17 @@ def _mark_verified(member, user, *, actor=None):
             user.email_verified_at = now
             user.save(update_fields=["email_verified_at"])
     member.save()
+    via_staff_link = getattr(member, "via_staff_link", False)
     if actor is not None:
         message = f"{member.get_kind_display()} {member.email} was marked verified by staff."
+    elif via_staff_link:
+        message = f"{member.get_kind_display()} {member.email} verified their email with a link from staff."
     else:
         message = f"{member.get_kind_display()} {member.email} verified their email."
-    log_event("member.verified", message, team=member.team, actor=actor or user, by_staff=actor is not None)
+    log_event(
+        "member.verified", message, team=member.team, actor=actor or user,
+        by_staff=actor is not None, via_staff_link=via_staff_link,
+    )
     notify_if_ready(member.team)
 
 

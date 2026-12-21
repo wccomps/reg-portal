@@ -197,7 +197,9 @@ LOGIN_MAX_FAILURES = int(env("LOGIN_MAX_FAILURES", 5))
 LOGIN_LOCKOUT_SECONDS = int(env("LOGIN_LOCKOUT_SECONDS", 15 * 60))
 
 # How long emailed verification and invitation links stay valid.
-VERIFICATION_MAX_AGE = int(env("VERIFICATION_MAX_AGE", 7 * 24 * 60 * 60))
+VERIFICATION_MAX_AGE = int(env("VERIFICATION_MAX_AGE", 48 * 60 * 60))  # invitation and verification links
+# Password reset links last as long.
+PASSWORD_RESET_TIMEOUT = VERIFICATION_MAX_AGE
 
 AUTHENTICATION_BACKENDS = [
     "accounts.backends.LocalBackend",
@@ -407,7 +409,7 @@ STORAGES = {
 # only ever served through the portal's permission-checked download view, so
 # never point a web server alias at this directory.
 PRIVATE_MEDIA_ROOT = Path(env("PRIVATE_MEDIA_ROOT", BASE_DIR / "private_media"))
-DOCUMENT_LINK_MAX_AGE = int(env("DOCUMENT_LINK_MAX_AGE", 30 * 24 * 60 * 60))  # upload links: 30 days
+DOCUMENT_LINK_MAX_AGE = int(env("DOCUMENT_LINK_MAX_AGE", 48 * 60 * 60))  # upload links: 48 hours
 
 
 # System email (verification, invitations, notifications). Correspondence

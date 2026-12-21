@@ -11,6 +11,13 @@ nav li { overflow-wrap: normal; }
 body { overflow-wrap: anywhere; }
 @media print { body > header, body > footer, .skip { display: none; } }
 
+/* Title case on display, like str.title(): headings, buttons, menus, column and status labels.
+   Sentences and form labels keep their own case. */
+:is(h1, h2, h3, h4, h5, h6, button, [role=button], input[type=submit], body > header nav a, summary, th, dt,
+    .team-person-role, .team-check-state, .back-link, .text-link, mark.status) { text-transform: capitalize; }
+/* Names and other entered values show exactly as typed. */
+.entered { text-transform: none; }
+
 /* Small helpers used across pages */
 .muted, .account-support, .intro, .team-roster-rules { color: var(--pico-muted-color); }
 .prose { max-width: 72ch; }
@@ -42,6 +49,7 @@ mark.status > span { display: inline-block; width: .6em; height: .6em; margin-in
 .team-checklist > li { display: grid; grid-template-columns: 4rem 1fr; gap: .75rem; }
 .team-roster > li { display: grid; gap: .5rem 1rem; }
 .team-person h3 { font-size: 1rem; margin: 0; }
+.team-person-role > * { display: block; }
 .team-person p, .team-person-answers { font-size: .875em; margin: 0; }
 .upload-links form { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; margin: 0; }
 body :is(.upload-links, .team-person-actions) button { width: auto; margin: 0; }

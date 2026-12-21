@@ -503,7 +503,7 @@ class DocumentTests(DocumentCase):
         self.client.force_login(staff_user("view@wccomps.org", "circus-viewers"))
         self.assertEqual(self.client.get(reverse("documents:download", args=[resume.pk])).status_code, 403)
         team_record = reverse("admin:teams_team_change", args=[self.team.pk])
-        self.assertContains(self.client.get(self.url), f'href="{team_record}">Back to team record</a>')
+        self.assertContains(self.client.get(self.url), f'href="{team_record}">Back to Team Record</a>')
         listing = self.client.get(reverse("admin:documents_document_changelist"))
         self.assertContains(listing, "Media release")
         self.assertNotContains(listing, ">Resume<")

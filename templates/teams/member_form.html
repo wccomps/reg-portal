@@ -2,9 +2,9 @@
 {% block title %}{{ title }} · {{ portal_name }}{% endblock %}
 {% block content %}
 <section class="narrow team-form">
-  <a class="back-link" href="{{ back_url }}">Back to team</a>
+  <a class="back-link" href="{{ back_url }}">Back to Team</a>
   <hgroup>
-    <h1>{{ title }}</h1>
+    <h1><span class="entered">{{ title }}</span></h1>
     <p>Team <code>{{ team.team_id }}</code> · {{ team.school_name }}</p>
   </hgroup>
   {% block instructions %}{% endblock %}

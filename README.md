@@ -251,7 +251,7 @@ visible to Viewers.
 - **Who uploads:** the captain and coach can upload for anyone on the team,
   from Team Info → Documents. They can also **email an upload link** to a
   student. The link opens a page, with no account needed, where that student
-  uploads only their own documents. It expires after 30 days and stops working
+  uploads only their own documents. It expires after 48 hours and stops working
   if the student's email changes. The portal only sends a student a link when
   they can still upload. Organizers can upload directly after a deadline.
 - **Review:** in **Admin → Teams → Documents**, staff accept or reject uploads.

@@ -3,7 +3,7 @@
 {% block content %}
 <section class="narrow team-form">
   <hgroup>
-    <h1>Join {{ team.school_name }}</h1>
+    <h1>Join <span class="entered">{{ team.school_name }}</span></h1>
     <p>Team <code>{{ team.team_id }}</code> · {{ team.region }} · {{ team.season }}</p>
   </hgroup>
   {% if not roster_open %}
@@ -15,7 +15,7 @@
     <form method="post" novalidate>{% csrf_token %}
       {% include "form_fields.html" %}
       {% include "_privacy_notice.html" %}
-      <button type="submit">Join team</button>
+      <button type="submit">Join Team</button>
     </form>
   {% endif %}
 </section>

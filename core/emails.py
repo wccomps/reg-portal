@@ -63,3 +63,11 @@ def send_system_email(to, subject, template, context):
     _log(recipients, full_subject, template, context,
          EmailLog.Status.SENT if sent else EmailLog.Status.FAILED, "" if sent else "The mail server accepted nothing.")
     return sent
+
+
+def lifetime(seconds):
+    """How long a link lasts, in words: "48 hours", "30 days"."""
+    hours = seconds // 3600
+    if hours < 72 or hours % 24:
+        return f"{hours} hour{'s' if hours != 1 else ''}"
+    return f"{hours // 24} days"

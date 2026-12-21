@@ -17,13 +17,13 @@
                     {% block import_options %}{% endblock %}
                     {% if ok_count %}
                         {% if ok_count != results|length %}<p class="portal-muted">{% block skipped %}Rows with errors are skipped. Fix them in the file and import it again.{% endblock %}</p>{% endif %}
-                        {% component "unfold/components/button.html" with submit=1 %}{% block import_label %}Import {{ ok_count }} row{{ ok_count|pluralize }}{% endblock %}{% endcomponent %}
+                        {% component "unfold/components/button.html" with submit=1 %}{% block import_label %}Import {{ ok_count }} Row{{ ok_count|pluralize }}{% endblock %}{% endcomponent %}
                     {% else %}
                         <p>{% block no_ready %}No rows are ready. Fix the file and check it again.{% endblock %}</p>
                     {% endif %}
                 </form>
             {% endif %}
-            <p class="mb-3"><a class="portal-link" href="#csv-upload">{% if committed %}Check another file{% else %}Choose a replacement file{% endif %}</a></p>
+            <p class="mb-3"><a class="portal-link" href="#csv-upload">{% if committed %}Check Another File{% else %}Choose a Replacement File{% endif %}</a></p>
             <div class="portal-scroll portal-review" role="region" aria-labelledby="csv-results" tabindex="0">
                 <table class="portal-table" role="table">
                     <thead role="rowgroup"><tr role="row">
@@ -64,7 +64,7 @@
             <h3 class="portal-display" id="csv-format">CSV format</h3>
             <div class="portal-prose">
                 {% block format %}
-                    <p>{{ spec.key_help }} <a class="portal-link" href="?template=1">Download the template</a>, or use <strong>Export CSV</strong> to get the current {{ spec.title }} in this format.</p>
+                    <p>{{ spec.key_help }} <a class="portal-link" href="?template=1">Download the Template</a>, or use <strong>Export CSV</strong> to get the current {{ spec.title }} in this format.</p>
                     <details class="portal-reference">
                         <summary>CSV columns</summary>
                         <dl>
@@ -85,7 +85,7 @@
                 {% with field=form.file %}{% include "unfold/helpers/field.html" %}{% endwith %}
                 {% block upload_options %}{% endblock %}
                 <input type="hidden" name="step" value="preview">
-                {% component "unfold/components/button.html" with submit=1 %}Check file{% endcomponent %}
+                {% component "unfold/components/button.html" with submit=1 %}Check File{% endcomponent %}
             </form>
         </section>
     </div>

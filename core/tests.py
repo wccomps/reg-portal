@@ -250,7 +250,7 @@ class EventListTests(TestCase):
         detail = self.client.get(detail_url)
         self.assertContains(detail, f'href="{escape(second_page_url)}"')
         upcoming = reverse("event_list", query={"region": west.code, "category": category.pk})
-        self.assertContains(second, f'href="{escape(upcoming)}">Upcoming events</a>')
+        self.assertContains(second, f'href="{escape(upcoming)}">Upcoming Events</a>')
 
     def test_empty_past_archive_with_out_of_range_page_has_no_pagination(self):
         response = self.client.get(reverse("event_list"), {"when": "past", "page": 2})
@@ -278,7 +278,7 @@ class EventDetailTests(TestCase):
         self.assertContains(response, "<h2>Schedule</h2>", html=True)
         self.assertContains(
             response,
-            '<a href="https://example.test/rsvp" role="button" rel="noopener noreferrer">RSVP</a>',
+            '<a href="https://example.test/rsvp" role="button" rel="noopener noreferrer"><span class="entered">RSVP</span></a>',
             html=True,
         )
 
@@ -288,8 +288,8 @@ class EventDetailTests(TestCase):
         url = reverse("event_detail", args=[event.pk])
         for params, kept, label in (
             ({"when": "//elsewhere.test", "region": "\x00western", "category": category.pk,
-              "page": 2, "next": "//elsewhere.test"}, {"category": category.pk}, "Back to events"),
-            ({"when": "past", "page": "2&next=//elsewhere.test"}, {"when": "past"}, "Back to past events"),
+              "page": 2, "next": "//elsewhere.test"}, {"category": category.pk}, "Back to Events"),
+            ({"when": "past", "page": "2&next=//elsewhere.test"}, {"when": "past"}, "Back to Past Events"),
         ):
             with self.subTest(params=params):
                 detail = self.client.get(url, params)
@@ -396,7 +396,7 @@ class CcdcCalendarTests(TestCase):
         self.assertNotContains(detail, pacific.title)
         detail = self.client.get(western_url)
         self.assertContains(detail, f'Part of <a href="{escape(national_url)}">{national.title}</a>')
-        self.assertContains(detail, f'href="{escape(calendar_url)}">Back to past events</a>')
+        self.assertContains(detail, f'href="{escape(calendar_url)}">Back to Past Events</a>')
 
         national.is_published = False
         national.save(update_fields=["is_published"])

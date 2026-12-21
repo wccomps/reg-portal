@@ -2,11 +2,11 @@
 {% block title %}Grading: {{ competition }} · {{ portal_name }}{% endblock %}
 {% block content %}
 <p><a href="{% url 'competitions:grading' %}">← All competitions you grade</a></p>
-<hgroup><h1>{{ competition.name }}</h1><p>Current submissions by team ID{% if competition.deadline %} · due {{ competition.deadline|date:"M j, g:i A T" }}{% endif %}</p></hgroup>
+<hgroup><h1><span class="entered">{{ competition.name }}</span></h1><p>Current submissions by team ID{% if competition.deadline %} · due {{ competition.deadline|date:"M j, g:i A T" }}{% endif %}</p></hgroup>
 {% if rows %}
 <div class="overflow-auto">
 <table>
-  <thead><tr><th>Team</th>{% for slot in slots %}<th>{{ slot.name }}</th>{% endfor %}</tr></thead>
+  <thead><tr><th>Team</th>{% for slot in slots %}<th><span class="entered">{{ slot.name }}</span></th>{% endfor %}</tr></thead>
   <tbody>
   {% for team_id, cells in rows %}
     <tr>

@@ -3,7 +3,7 @@
 {% block format %}
     <p>Use one row per person and the same <code>team</code> value for everyone on a team. Each team needs a <code>captain</code> and as many <code>coach</code> rows as its region requires. Everyone else is a <code>member</code> or <code>alternate</code>.</p>
     <p>School and region only need to be on one row per team. Use a name or code for the region (e.g. <code>Pacific Rim</code>), a two-letter state code, and <code>yes</code> or blank for <code>graduate</code>.</p>
-    <p><a class="portal-link" href="?template=1">Download the template</a></p>
+    <p><a class="portal-link" href="?template=1">Download the Template</a></p>
     <details class="portal-reference">
         <summary>CSV columns</summary>
         <p><code>{{ columns|join:", " }}</code></p>
@@ -49,6 +49,6 @@
     {% if form.cleaned_data.send_invites %}<input type="hidden" name="send_invites" value="on">{% endif %}
 {% endblock %}
 
-{% block import_label %}Import {{ ok_count }} team{{ ok_count|pluralize }}{% endblock %}
+{% block import_label %}Import {{ ok_count }} Team{{ ok_count|pluralize }}{% endblock %}
 {% block skipped %}Teams with errors are skipped. Fix them in the file and import it again.{% endblock %}
 {% block no_ready %}No teams are ready. Fix the file and check it again.{% endblock %}

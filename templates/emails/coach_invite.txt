@@ -6,4 +6,4 @@ The coach is the team's point of contact with the organizers. To accept, or to t
 
 {{ link }}
 
-This link expires in 7 days.
+This link expires in {{ lifetime }}.

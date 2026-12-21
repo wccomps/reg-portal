@@ -1,10 +1,10 @@
 Hello {{ member.full_name }},
 
-You registered team {{ team.team_id }} ({{ team.school_name }}) on the {{ site_name }}.
+{% if member.kind == "captain" %}You registered team {{ team.team_id }} ({{ team.school_name }}) on the {{ site_name }}.{% else %}You're on the roster of team {{ team.team_id }} ({{ team.school_name }}) on the {{ site_name }}.{% endif %}
 Please confirm your email address:
 
 {{ link }}
 
-This link expires in 7 days.
+This link expires in {{ lifetime }}.
 
 Your Team ID is {{ team.team_id }}. Include it in the subject of any email to the organizers.

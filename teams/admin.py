@@ -12,6 +12,7 @@ from datetime import timedelta
 from itertools import chain
 
 from django import forms
+from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -37,6 +38,7 @@ from unfold.widgets import (
 
 from accounts.roles import ALL_REGIONS, Role, has_role, region_scope
 from core import custom_fields, rules as team_rules_mod
+from core.emails import absolute_url, lifetime
 from core.csv_rows import FileError
 from core.csv_tools import CsvUploadForm
 from core.models import PortalSettings, Region, RegionSchedule, Season, TeamTransition, log_event
@@ -209,7 +211,7 @@ class TeamAdmin(ModelAdmin):
     list_filter = ["season", "state", "region", "payment_status"]
     search_fields = ["team_id", "school_name", "members__email", "members__full_name"]
     list_per_page = 50
-    actions = ["bulk_status", "bulk_payment", "bulk_move", "bulk_remind", "export_csv", "export_people_csv"]
+    actions = ["bulk_status", "bulk_payment", "bulk_move", "bulk_remind", "bulk_resend", "export_csv", "export_people_csv"]
     actions_list = ["export_all_csv", "import_csv"]
     readonly_fields = ["team_id", "season", "state", "created_at"]
     fieldsets = [
@@ -350,7 +352,7 @@ class TeamAdmin(ModelAdmin):
                 )
         if to_state and not plan:
             form.add_error("to_state", f"None of the selected teams can move to {to_state}.")
-        label = f"Apply to {len(plan)} team{'s' if len(plan) != 1 else ''}" if plan else "Continue"
+        label = f"Apply to {len(plan)} Team{'s' if len(plan) != 1 else ''}" if plan else "Continue"
         return self._bulk_page(
             request, queryset, f"Change status of {len(teams)} teams", form, rows,
             action_name="bulk_status", submit_label=label,
@@ -378,8 +380,44 @@ class TeamAdmin(ModelAdmin):
         rows = [(t, f"Payment now {t.get_payment_status_display()}", []) for t in teams]
         return self._bulk_page(
             request, queryset, f"Change payment for {len(teams)} teams", form, rows,
-            action_name="bulk_payment", submit_label=f"Update {len(teams)} team{'s' if len(teams) != 1 else ''}",
+            action_name="bulk_payment", submit_label=f"Update {len(teams)} Team{'s' if len(teams) != 1 else ''}",
             intro="Blank amount or reference leaves each team's current value.",
+        )
+
+    @action(description="Resend verification to everyone not yet verified on selected teams", icon="forward_to_inbox",
+            permissions=["change"])
+    def bulk_resend(self, request, queryset):
+        teams = [
+            team for team in queryset.select_related("region", "season", "state").prefetch_related("members")
+            if services.can_manage_team(request.user, team)
+        ]
+        waiting = {
+            team.pk: [m for m in team.members.all() if not m.is_verified and not m.declined_at] for team in teams
+        }
+        people = sum(len(v) for v in waiting.values())
+        form = BulkResendForm(request.POST if "apply" in request.POST else None)
+        if form.is_bound and form.is_valid():
+            sent, failed = 0, []
+            for team in teams:
+                for member in waiting[team.pk]:
+                    try:
+                        services.resend(member, actor=request.user)
+                        sent += 1
+                    except TeamRuleError as exc:
+                        failed.append(f"{member.email}: {exc}")
+            messages.success(request, f"Requested {sent} new link{'s' if sent != 1 else ''}.")
+            if failed:
+                messages.error(request, "Not resent: " + "; ".join(failed))
+            return None
+        rows = [
+            (team, ", ".join(m.email for m in waiting[team.pk]) if waiting[team.pk] else "Skipped: everyone verified", [])
+            for team in teams
+        ]
+        return self._bulk_page(
+            request, queryset, f"Resend verification to {people} {'person' if people == 1 else 'people'}", form, rows,
+            action_name="bulk_resend", submit_label=f"Resend to {people}",
+            intro="Captains and students get a verification link, coaches their invitation. Each new link "
+                  "works on its own; older ones keep working until they expire.",
         )
 
     @action(description="Remind selected teams about missing documents and submissions", icon="notifications",
@@ -409,7 +447,7 @@ class TeamAdmin(ModelAdmin):
                                              + f" · {i.status_label}" for i in plan.items), []))
         return self._bulk_page(
             request, queryset, f"Remind {len(plans)} of {len(teams)} teams", form, rows,
-            action_name="bulk_remind", submit_label=f"Send to {len(plans)} team{'s' if len(plans) != 1 else ''}",
+            action_name="bulk_remind", submit_label=f"Send to {len(plans)} Team{'s' if len(plans) != 1 else ''}",
             intro="Each team's captain and coaches get its own list of what's missing, rejected or overdue, with "
                   "due dates and links. Students get a link for outstanding documents they can still upload.",
         )
@@ -452,7 +490,7 @@ class TeamAdmin(ModelAdmin):
             })
         if region and not plan:
             form.add_error("region", f"None of the selected teams can move to {region}.")
-        label = f"Move {len(plan)} team{'s' if len(plan) != 1 else ''}" if plan else "Continue"
+        label = f"Move {len(plan)} Team{'s' if len(plan) != 1 else ''}" if plan else "Continue"
         return self._bulk_page(
             request, queryset, f"Move {len(teams)} teams", form, rows,
             action_name="bulk_move", submit_label=label, confirm_state=region.pk if plan else None,
@@ -754,6 +792,9 @@ class TeamAdmin(ModelAdmin):
                 "checklist": services.checklist(team),
                 "transitions": [(t, services.transition_warnings(team, t)) for t in transitions],
                 "people": [*team.contacts, *(m for m in team.roster if m.kind == m.Kind.MEMBER)],
+                "join_url": (
+                    absolute_url(reverse("teams:join", args=[team.join_code])) if team.join_code else None
+                ),
                 "roster_open": services.roster_status(team, for_staff=True),
                 "rules": team_rules_mod.team_rules(team),
                 "events": team.events.select_related("actor")[:200],
@@ -792,6 +833,12 @@ class TeamAdmin(ModelAdmin):
                 view(self.resend_view),
                 name="teams_team_resend",
             ),
+            path(
+                "<int:team_pk>/link/<int:member_pk>/",
+                view(self.link_view),
+                name="teams_team_link",
+            ),
+            path("<int:team_pk>/join-link/", view(self.join_link_view), name="teams_team_join_link"),
             path("<int:team_pk>/coach/", view(self.coach_view), name="teams_team_coach"),
             path(
                 "<int:team_pk>/coach/<int:member_pk>/remove/",
@@ -859,6 +906,34 @@ class TeamAdmin(ModelAdmin):
         except TeamRuleError as exc:
             messages.error(request, str(exc))
         return redirect("admin:teams_team_change", team.pk)
+
+    def link_view(self, request, team_pk, member_pk):
+        """Show a fresh invitation or verification link for staff to send another way."""
+        team = self._managed_team(request, team_pk)
+        if request.method != "POST":
+            return redirect("admin:teams_team_change", team.pk)
+        member = get_object_or_404(TeamMember, team=team, pk=member_pk)
+        try:
+            link, what = services.staff_link(member, actor=request.user)
+        except TeamRuleError as exc:
+            messages.error(request, str(exc))
+            return redirect("admin:teams_team_change", team.pk)
+        return self._admin_page(
+            request, "admin/teams/team/link.html", f"Link for {member.full_name or member.email}",
+            team=team, member=member, link=link, what=what,
+            lifetime=lifetime(settings.VERIFICATION_MAX_AGE),
+        )
+
+    def join_link_view(self, request, team_pk):
+        team = self._managed_team(request, team_pk)
+        if request.method == "POST":
+            enabled = request.POST.get("action") != "disable"
+            services.set_join_link(team, enabled=enabled, actor=request.user)
+            if enabled:
+                messages.success(request, "New join link created. Any older link no longer works.")
+            else:
+                messages.success(request, "Join link turned off.")
+        return redirect(reverse("admin:teams_team_change", args=[team.pk]) + "#team-roster")
 
     def roster_view(self, request, team_pk):
         team = self._managed_team(request, team_pk)
@@ -1044,6 +1119,10 @@ class BulkPaymentForm(forms.Form):
     payment_reference = forms.CharField(
         label="Reference", max_length=200, required=False, widget=UnfoldAdminTextInputWidget
     )
+
+
+class BulkResendForm(forms.Form):
+    """Nothing to fill in; the page lists who gets a new link."""
 
 
 class BulkReminderForm(forms.Form):

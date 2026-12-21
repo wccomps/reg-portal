@@ -11,19 +11,19 @@
   <link rel="apple-touch-icon" href="{{ site_logo_url }}">{% endif %}
 </head>
 <body>
-<a href="#main" class="skip">Skip to content</a>
+<a href="#main" class="skip">Skip to Content</a>
 <header class="container">
   <nav aria-label="Main">
-    <ul><li><a href="{% url 'home' %}" class="contrast">{% if site_logo_url %}<img src="{{ site_logo_url }}" alt="" width="44" height="44"> {% endif %}<strong>{{ portal_name }}</strong></a></li></ul>
+    <ul><li><a href="{% url 'home' %}" class="contrast">{% if site_logo_url %}<img src="{{ site_logo_url }}" alt="" width="44" height="44"> {% endif %}<strong><span class="entered">{{ portal_name }}</span></strong></a></li></ul>
     <ul>
       <li><a href="{% url 'event_list' %}"{% if request.resolver_match.url_name == 'event_list' %} aria-current="page"{% endif %}>Events</a></li>
       {% if user.is_authenticated %}
         {% if is_viewer %}<li><a href="{% url 'admin:index' %}">Admin</a></li>{% endif %}
         {% if not is_staff_member %}<li><a href="{% url 'teams:dashboard' %}"{% if request.resolver_match.url_name == 'dashboard' %} aria-current="page"{% endif %}>Team Info</a></li>{% endif %}
-        <li><form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<input type="submit" class="secondary outline" value="Log out" title="Log out {{ user.email }}"></form></li>
+        <li><form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<input type="submit" class="secondary outline" value="Log Out" title="Log out {{ user.email }}"></form></li>
       {% else %}
         {% if registration_available %}<li><a href="{% url 'teams:register' %}"{% if request.resolver_match.url_name == 'register' %} aria-current="page"{% endif %}>Register</a></li>{% endif %}
-        <li><a href="{% if registration_login_url %}{{ registration_login_url }}{% else %}{% url 'accounts:login' %}{% endif %}" role="button" class="secondary outline"{% if request.resolver_match.url_name == 'login' %} aria-current="page"{% endif %}>Log in</a></li>
+        <li><a href="{% if registration_login_url %}{{ registration_login_url }}{% else %}{% url 'accounts:login' %}{% endif %}" role="button" class="secondary outline"{% if request.resolver_match.url_name == 'login' %} aria-current="page"{% endif %}>Log In</a></li>
       {% endif %}
     </ul>
   </nav>
@@ -33,7 +33,7 @@
   {% block content %}{% endblock %}
 </main>
 <footer class="container">
-  <small>Made by WCCOMPS (WRCCDC) · <a href="{% url 'privacy' %}">Privacy policy</a></small>
+  <small>Made by WCCOMPS (WRCCDC) · <a href="{% url 'privacy' %}">Privacy Policy</a></small>
 </footer>
 <script src="{% static 'js/forms.js' %}" defer></script>
 </body>

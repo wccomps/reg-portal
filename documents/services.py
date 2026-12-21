@@ -15,7 +15,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from accounts.roles import Role, has_role
-from core.emails import absolute_url, send_system_email
+from core.emails import absolute_url, lifetime, send_system_email
 from core.models import log_event
 from teams import services as team_services
 from teams.models import Team, TeamMember
@@ -449,7 +449,7 @@ def send_upload_link(member, *, actor=None):
         f"Upload your documents for team {member.team.team_id}",
         "upload_link",
         {"member": member, "team": member.team, "link": _member_upload_url(member),
-         "days": settings.DOCUMENT_LINK_MAX_AGE // 86400},
+         "lifetime": lifetime(settings.DOCUMENT_LINK_MAX_AGE)},
     )
     log_event("document.link_sent", f"Sent an upload link to {member.full_name} ({member.email}).",
               team=member.team, actor=actor)
@@ -590,7 +590,7 @@ def send_reminders(plans, *, message, actor, subject="Reminder: documents and su
             send_system_email(member.email, f"{subject} ({team.team_id})", "reminder_member", {
                 "team": team, "member": member, "items": items, "message": message,
                 "link": _member_upload_url(member),
-                "days": settings.DOCUMENT_LINK_MAX_AGE // 86400,
+                "lifetime": lifetime(settings.DOCUMENT_LINK_MAX_AGE),
             })
             sent += 1
             has_student_links = True

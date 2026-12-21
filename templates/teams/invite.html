@@ -22,8 +22,8 @@
     {% include "form_fields.html" %}
     {% include "_privacy_notice.html" %}
     <div class="actions">
-      <button type="submit" name="action" value="accept">Accept and become {% if is_captain %}captain{% else %}coach{% endif %}</button>
-      {% if not is_captain %}<button type="submit" name="action" value="decline" class="secondary outline" formnovalidate>Decline invitation</button>{% endif %}
+      <button type="submit" name="action" value="accept">Accept and Become {% if is_captain %}Captain{% else %}Coach{% endif %}</button>
+      {% if not is_captain %}<button type="submit" name="action" value="decline" class="secondary outline" formnovalidate>Decline Invitation</button>{% endif %}
     </div>
   </form>
 </section>

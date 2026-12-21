@@ -2,9 +2,9 @@
 {% block title %}{{ competition.name }} · {{ team.team_id }} · {{ portal_name }}{% endblock %}
 {% block content %}
 <div class="upload-page">
-  <a class="back-link" href="{% url 'competitions:team_list' team.team_id %}">All competitions</a>
+  <a class="back-link" href="{% url 'competitions:team_list' team.team_id %}">All Competitions</a>
   <hgroup>
-    <h1>{{ competition.name }}</h1>
+    <h1><span class="entered">{{ competition.name }}</span></h1>
     <p><strong>{{ team.school_name }}</strong> · Team ID <code>{{ team.team_id }}</code></p>
   </hgroup>
 
@@ -12,7 +12,7 @@
   <dl class="upload-dates">
     {% for label, date in dates %}
     <div>
-      <dt>{{ label }}</dt>
+      <dt><span class="entered">{{ label }}</span></dt>
       <dd>{% if date %}<time datetime="{{ date|date:'c' }}">{{ date|date:"M j, Y g:i A T" }}</time>{% else %}No deadline set{% endif %}</dd>
     </div>
     {% endfor %}
@@ -34,7 +34,7 @@
   <section aria-labelledby="submission-heading">
     <h2 id="submission-heading">Submissions</h2>
     {% if missing %}
-    <p class="prose"><strong>Required files still missing:</strong> {% for slot in missing %}<a href="#submission-{{ slot.pk|stringformat:'d' }}">{{ slot.name }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+    <p class="prose"><strong>Required files still missing:</strong> {% for slot in missing %}<a href="#submission-{{ slot.pk|stringformat:'d' }}"><span class="entered">{{ slot.name }}</span></a>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
     {% elif required %}
     <p class="upload-success"><strong>All required files received.</strong> No separate submission step is needed.</p>
     {% else %}
@@ -46,7 +46,7 @@
     {% with upload_id="submission-"|add:slot_id upload_label=slot.name %}
     <article class="upload-row{% if can_submit %} upload-layout{% endif %}" aria-labelledby="{{ upload_id }}">
       <div>
-        <h3 id="{{ upload_id }}">{{ slot.name }}</h3>
+        <h3 id="{{ upload_id }}"><span class="entered">{{ slot.name }}</span></h3>
         <p class="muted" id="{{ upload_id }}-rules">{% if slot.required %}Required{% else %}Optional{% endif %} · {{ slot.types_label }}, up to {{ slot.max_size_mb }} MB</p>
         {% if slot.instructions %}<p class="prose">{{ slot.instructions|linebreaksbr }}</p>{% endif %}
         {% if status.current %}
@@ -86,7 +86,7 @@
             <legend>Did you use AI tools for this?</legend>
             <div class="upload-options">
               {% for value, label in ai_choices %}
-              <label><input type="radio" name="ai_used" value="{{ value }}" required{% if slot == failed_slot and ai_used.value == value %} checked{% endif %}{% if slot == failed_slot and ai_used.errors %} aria-invalid="true" aria-describedby="{{ upload_id }}-ai-used-error"{% endif %}> {{ label }}</label>
+              <label><input type="radio" name="ai_used" value="{{ value }}" required{% if slot == failed_slot and ai_used.value == value %} checked{% endif %}{% if slot == failed_slot and ai_used.errors %} aria-invalid="true" aria-describedby="{{ upload_id }}-ai-used-error"{% endif %}> <span class="entered">{{ label }}</span></label>
               {% endfor %}
             </div>
             {% if slot == failed_slot and ai_used.errors %}{% include "uploads/_field_error.html" with field_id=upload_id|add:"-ai-used" errors=ai_used.errors only %}{% endif %}
