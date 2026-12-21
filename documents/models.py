@@ -7,13 +7,15 @@ request for that type, except a request with its own form: that needs an upload 
 which stays with the team (under that region) if the team moves, e.g. to Nationals.
 """
 
+import os
 import uuid
 from pathlib import Path
+from threading import Lock
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.storage import FileSystemStorage
-from django.db import models, transaction
+from django.db import connections, models, transaction
 from django.utils.functional import LazyObject
 
 
@@ -25,6 +27,7 @@ class PrivateStorage(LazyObject):
 
 
 private_storage = PrivateStorage()
+_memory_cleanup_lock = Lock()
 
 
 def get_private_storage():
@@ -34,23 +37,101 @@ def get_private_storage():
 
 
 class PendingFileDeletion(models.Model):
-    """Private upload paths are unique and never reused. Retain until unlink succeeds."""
+    """Private upload paths are unique and never reused; unlink them after commit."""
 
     name = models.CharField(max_length=255, primary_key=True)
 
     @classmethod
+    def schedule_for_delete(cls, sender, instance, field, using):
+        # The collector may have loaded this row before another delete committed.
+        # Lock and read the live path before touching the queue; the collector
+        # holds the lock through deletion and commits both changes together.
+        name = (
+            sender._base_manager.using(using).select_for_update()
+            .filter(pk=instance.pk).order_by("pk").values_list(field, flat=True).first()
+        )
+        cls.schedule(name, using)
+
+    @classmethod
     def schedule(cls, file, using):
         if file:
-            pending, created = cls.objects.using(using).get_or_create(name=file.name)
+            pending, created = cls.objects.using(using).get_or_create(name=str(file))
             if created:
                 transaction.on_commit(pending.remove_file, using=using, robust=True)
 
-    def remove_file(self):
-        # FileSystemStorage treats ENOENT as success even if the volume is offline.
-        # These uploads create their parent directories; deletion never removes them.
-        Path(private_storage.path(self.name)).parent.stat()
-        private_storage.delete(self.name)
-        self.delete()
+    def remove_file(self, *, confirm_storage_online=False):
+        using = self._state.db
+        pending = PendingFileDeletion.objects.using(using).filter(pk=self.pk)
+        if connections[using].vendor == "sqlite":
+            import fcntl
+
+            if not pending.exists():
+                return
+            # Coordinate beside the database, without requiring list permission
+            # on the media volume or holding SQLite's writer during storage I/O.
+            db = connections[using]
+            memory = db.is_in_memory_db()
+            with _memory_cleanup_lock if memory else open(f"{db.settings_dict['NAME']}.cleanup.lock", "a") as lock:
+                if not memory:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                if pending.exists():
+                    self._unlink(confirm_storage_online)
+                    pending.delete()
+        else:
+            with transaction.atomic(using=using):
+                deleted, _ = pending.delete()
+                if deleted:
+                    self._unlink(confirm_storage_online)
+
+    def _unlink(self, confirm_storage_online):
+        try:
+            Path(private_storage.path(self.name)).unlink()
+        except FileNotFoundError:
+            if not confirm_storage_online:
+                raise
+            # Resolving "." requires search access to the root as a directory.
+            os.stat(os.path.join(private_storage.location, "."))
+
+
+class PendingTemplateDeletion(models.Model):
+    """One candidate per deleted requirement, without locking sharing rows."""
+
+    requirement_id = models.BigIntegerField(primary_key=True)
+    name = models.CharField(max_length=255, db_index=True)
+
+    @classmethod
+    def schedule(cls, requirement_id, name, using):
+        candidate = cls.objects.using(using).create(requirement_id=requirement_id, name=name)
+        transaction.on_commit(candidate._remove_file, using=using, robust=True)
+
+    def queue_file(self):
+        using = self._state.db
+        candidates = PendingTemplateDeletion.objects.using(using).filter(name=self.name)
+        with transaction.atomic(using=using):
+            if connections[using].vendor == "postgresql":
+                # Serialize handoff for this path only, after the deletion commits.
+                with connections[using].cursor() as cursor:
+                    cursor.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))",
+                                   [f"template cleanup:{self.name}"])
+            deleted, _ = candidates.filter(pk=self.pk).delete()
+            if not deleted or DocumentRequirement.objects.using(using).filter(template=self.name).exists():
+                return None
+
+            # No references remain, so all candidates for this path are committed.
+            # Hand them off atomically to the ordinary, deduplicated unlink queue.
+            candidates.delete()
+            pending, _ = PendingFileDeletion.objects.using(using).get_or_create(name=self.name)
+            return pending
+
+    def _remove_file(self):
+        pending = self.queue_file()
+        if pending is not None:
+            pending.remove_file()
+
+
+def has_pending_file_deletions():
+    # A candidate can move to the file queue between reads, never the reverse.
+    return PendingTemplateDeletion.objects.exists() or PendingFileDeletion.objects.exists()
 
 
 def document_path(instance, filename):

@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q
 
-from core.models import AuditEvent, CustomField, EmailLog, log_event
+from core.models import AuditEvent, CustomField, EmailLog, Season, log_event
 
 REMOVED_NAME = "Removed person"
 
@@ -74,11 +74,18 @@ def erase_plan(email):
     from teams.models import TeamMember
 
     email = email.strip().lower()
-    lines = []
     user = get_user_model().objects.filter(email=email).first()
+    members = TeamMember.objects.filter(email=email).select_related("team")
+    return _erase_plan(email, user, members)
+
+
+def _erase_plan(email, user, members):
+    from teams.models import TeamMember
+
+    lines = []
     if user:
         lines.append(f"Delete the account {email}" + (" (staff)" if user.is_staff or user.is_sso else ""))
-    for m in TeamMember.objects.filter(email=email).select_related("team"):
+    for m in members:
         if m.kind == TeamMember.Kind.MEMBER:
             lines.append(f"Remove {m.full_name} from {m.team.team_id} and delete their documents")
         else:
@@ -99,11 +106,20 @@ def erase_plan(email):
 def erase_person(email, *, actor=None):
     """Delete or anonymize everything held about this email. Returns erase_plan's lines."""
     from teams.models import TeamMember
+    from teams.services import lock_seasons
 
     email = email.strip().lower()
-    plan = erase_plan(email)
+    # Roster writers can claim the email in any season. Uploads lock the
+    # team, so acquire those locks before collecting the documents to erase.
+    lock_seasons(Season.objects.values_list("pk", flat=True))
+    members = list(
+        TeamMember.objects.filter(email=email).select_related("team")
+        .select_for_update(of=("team",), no_key=True).order_by("team_id", "pk")
+    )
+    user = get_user_model().objects.filter(email=email).first()
+    plan = _erase_plan(email, user, members)
     names = set()
-    for m in TeamMember.objects.filter(email=email).select_related("team"):
+    for m in members:
         names.add(m.full_name)
         m.documents.all().delete()  # files are removed by documents.signals
         team = m.team
@@ -116,8 +132,6 @@ def erase_person(email, *, actor=None):
             m.user = None
             m.save()
         log_event("privacy.erased", "A person's data was erased at their request.", team=team, actor=actor)
-    User = get_user_model()
-    user = User.objects.filter(email=email).first()
     if user:
         names.add(user.full_name)
         user.delete()
@@ -129,6 +143,10 @@ def erase_person(email, *, actor=None):
         event.message = message
         event.save(update_fields=["message"])
     return plan
+
+
+class RetentionError(Exception):
+    """The selected season cannot be purged."""
 
 
 @transaction.atomic
@@ -143,28 +161,33 @@ def purge_season(season, *, dry_run=True):
     from teams.models import Team, TeamMember
 
     from competitions.models import Submission
-    from teams.services import lock_seasons
+
+    seasons = Season.objects.filter(pk=season.pk)
+    if not dry_run:
+        seasons = seasons.select_for_update()
+    if not seasons.filter(is_current=False).exists():
+        raise RetentionError("Purge only past seasons. The selected season is current or no longer exists.")
 
     season_teams = Team.objects.filter(season=season)
     if not dry_run:
-        lock_seasons([season.pk])
         # Acquire parent locks in the same order as bulk team deletion before removing files.
         season_teams = season_teams.select_for_update(no_key=True).order_by("pk")
     documents = Document.objects.filter(team__season=season)
     submissions = Submission.objects.filter(team__season=season)
     sensitive = list(CustomField.objects.filter(sensitive=True).values_list("key", flat=True))
+    teams = [t for t in season_teams if any(k in (t.answers or {}) for k in sensitive)]
     people = [
         m for m in TeamMember.objects.filter(team__season=season)
         if any(k in (m.answers or {}) for k in sensitive)
     ]
-    teams = [t for t in season_teams if any(k in (t.answers or {}) for k in sensitive)]
-    counts = (documents.count() + submissions.count(), len(people) + len(teams))
+    answer_count = len(people) + len(teams)
     if dry_run:
-        return counts
-    for doc in [*documents, *submissions]:
-        doc.delete()  # files are removed by each app's post_delete signal
+        return documents.count() + submissions.count(), answer_count
+    _, deleted_documents = documents.delete()
+    _, deleted_submissions = submissions.delete()
+    upload_count = deleted_documents.get(Document._meta.label, 0) + deleted_submissions.get(Submission._meta.label, 0)
     for obj in [*people, *teams]:
         obj.answers = {k: v for k, v in obj.answers.items() if k not in sensitive}
         obj.save(update_fields=["answers"])
-    log_event("privacy.purged", f"Removed {counts[0]} upload records and sensitive answers for {season}.")
-    return counts
+    log_event("privacy.purged", f"Removed {upload_count} upload records and sensitive answers for {season}.")
+    return upload_count, answer_count
