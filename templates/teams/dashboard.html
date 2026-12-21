@@ -23,7 +23,7 @@
       <select id="team-switch" name="team">
         {% for t in teams %}<option value="{{ t.team_id }}" {% if t.team_id == team.team_id %}selected{% endif %}>{{ t.team_id }} · {{ t.season }} · {{ t.state }}</option>{% endfor %}
       </select>
-      <button type="submit" class="secondary outline">View team</button>
+      <button type="submit" class="secondary outline">View Team</button>
     </form>
     {% endif %}
   </header>
@@ -36,24 +36,24 @@
         <li>
           <span class="team-check-state{% if done %} is-done{% endif %}">{% if done %}Done{% else %}To do{% endif %}</span>
           <div>
-            {% if key == "payment" %}Payment{% else %}{{ label }}{% endif %}
+            {% if key == "payment" %}Payment{% else %}<span class="entered">{{ label }}</span>{% endif %}
             {% if not done %}
             <div><small>
               {% if key == "captain" %}
                 {% if my_role == "captain" %}Open the verification link in your email.{% else %}Ask your captain to check their email.{% endif %}
-                <a href="#team-roster">Find the resend button</a>
+                If it didn't arrive, ask the organizers to send a new one.
               {% elif key == "invite" %}
-                Each coach must accept their email invitation. <a href="#team-roster">Check or resend invitations</a>
+                Each coach must accept their email invitation. <a href="#team-roster">Check or Resend Invitations</a>
               {% elif key == "coach" or key == "roster" %}
-                {% if not can_edit_roster %}<a href="#team-roster">See roster restrictions</a>
-                {% elif key == "coach" %}<a href="#team-roster">Add or change a coach</a>
-                {% else %}<a href="#team-roster">Add competitors or share a join link</a>{% endif %}
+                {% if not can_edit_roster %}<a href="#team-roster">See Roster Restrictions</a>
+                {% elif key == "coach" %}<a href="#team-roster">Add or Change a Coach</a>
+                {% else %}<a href="#team-roster">Add Competitors or Share a Join Link</a>{% endif %}
               {% elif key == "questions" %}
-                {% if team_questions %}<a href="#team-details">Team details</a> · {% endif %}<a href="#team-roster">Individual answers</a>
+                {% if team_questions %}<a href="#team-details">Team Details</a> · {% endif %}<a href="#team-roster">Individual Answers</a>
               {% elif key == "documents" %}
-                <a href="#team-documents">Review document requirements</a>
+                <a href="#team-documents">Review Document Requirements</a>
               {% elif key == "payment" %}
-                <a href="#team-payment">Payment details</a>
+                <a href="#team-payment">Payment Details</a>
               {% endif %}
             </small></div>
             {% endif %}
@@ -70,7 +70,7 @@
       <h2 id="team-payment" tabindex="-1">Payment</h2>
       <p>Status: <strong>{{ team.get_payment_status_display }}</strong>{% if team.payment_amount %} · {{ team.payment_amount }}{% endif %}</p>
       {% if not team.is_paid %}
-        {% if has_payment_page %}<a href="{% url 'teams:payment' team.team_id %}" class="button-link">How to pay</a>
+        {% if has_payment_page %}<a href="{% url 'teams:payment' team.team_id %}" role="button">How to Pay</a>
         {% else %}<p>Contact the organizers with your Team ID for payment instructions.</p>{% endif %}
       {% endif %}
     </article>
@@ -81,14 +81,14 @@
     <h2 id="team-documents" tabindex="-1">What's due</h2>
     {% if documents_total %}<p>Documents: {{ documents_uploaded }} of {{ documents_total }} uploaded.</p>{% endif %}
     {% for group, items in whats_due %}
-    <h3>{{ group }}</h3>
+    <h3><span class="entered">{{ group }}</span></h3>
     <div class="overflow-auto" role="region" aria-label="{{ group }} deadlines" tabindex="0">
       <table>
         <thead><tr><th scope="col">What</th><th scope="col">Due</th><th scope="col">Status</th></tr></thead>
         <tbody>
         {% for item in items %}
           <tr>
-            <th scope="row"><a href="{{ item.url }}">{{ item.name }}</a>{% if item.who %} · {{ item.who }}{% endif %}</th>
+            <th scope="row"><a href="{{ item.url }}"><span class="entered">{{ item.name }}</span></a>{% if item.who %} · <span class="entered">{{ item.who }}</span>{% endif %}</th>
             <td>{% if item.due %}{{ item.due|date:"M j, g:i A T" }}{% if item.outstanding and item.status != "overdue" %}<br><small>in {{ item.due|timeuntil }}</small>{% endif %}{% else %}<small>No due date</small>{% endif %}</td>
             <td{% if item.status == "rejected" %} class="team-document-note"{% endif %}>{% include "documents/_status.html" with status=item.status only %}{% if item.note %}<br><small>{{ item.note }}</small>{% endif %}</td>
           </tr>
@@ -97,7 +97,7 @@
       </table>
     </div>
     {% endfor %}
-    {% if documents_total %}<a href="{% url 'documents:team' team.team_id %}" class="text-link">Documents and upload links</a>{% endif %}
+    {% if documents_total %}<a href="{% url 'documents:team' team.team_id %}" class="text-link">Documents and Upload Links</a>{% endif %}
   </article>
   {% endif %}
 
@@ -112,7 +112,7 @@
       </li>
       {% endfor %}
     </ul>
-    <a href="{% url 'competitions:team_list' team.team_id %}" class="text-link">Competitions and submissions</a>
+    <a href="{% url 'competitions:team_list' team.team_id %}" class="text-link">Competitions and Submissions</a>
   </article>
   {% endif %}
 
@@ -120,9 +120,9 @@
   <article>
     <h2 id="team-details" tabindex="-1">Team details</h2>
     {% if team_answers %}
-      <dl class="team-details">{% for label, value in team_answers %}<div><dt>{{ label }}</dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
+      <dl class="team-details">{% for label, value in team_answers %}<div><dt><span class="entered">{{ label }}</span></dt><dd>{{ value }}</dd></div>{% endfor %}</dl>
     {% else %}<p class="muted">Not filled in yet.</p>{% endif %}
-    {% if can_edit_roster %}<a href="{% url 'teams:team_details' team.team_id %}" class="text-link">Edit team details</a>{% endif %}
+    {% if can_edit_roster %}<a href="{% url 'teams:team_details' team.team_id %}" class="text-link">Edit Team Details</a>{% endif %}
   </article>
   {% endif %}
 

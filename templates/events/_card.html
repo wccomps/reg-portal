@@ -3,7 +3,7 @@
   <div class="day" aria-hidden="true">{{ event.starts_at|date:"M" }}<strong>{{ event.starts_at|date:"j" }}</strong></div>
   <div>
     <div class="event-meta">{% include "events/_meta.html" with event=event only %}</div>
-    <{{ heading }}><a href="{% url 'event_detail' event.pk %}{{ calendar_suffix }}">{{ event.title }}</a></{{ heading }}>
+    <{{ heading }}><a href="{% url 'event_detail' event.pk %}{{ calendar_suffix }}"><span class="entered">{{ event.title }}</span></a></{{ heading }}>
     <p class="muted">{{ event|event_when }}{% if event.location %} · {{ event.location }}{% endif %}</p>
     {% if event.summary %}<p>{{ event.summary }}</p>{% endif %}
   </div>

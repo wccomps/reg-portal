@@ -5,7 +5,7 @@
   {% if is_team %}
   <a class="back-link" href="{% url 'teams:dashboard' %}?team={{ team.team_id }}">Back to Team Info</a>
   {% else %}
-  <a class="back-link" href="{% url 'admin:teams_team_change' team.pk %}">Back to team record</a>
+  <a class="back-link" href="{% url 'admin:teams_team_change' team.pk %}">Back to Team Record</a>
   {% endif %}
   <hgroup>
     <h1>Competitions</h1>
@@ -15,7 +15,7 @@
   {% for competition in competitions %}
   <article class="upload-row upload-layout">
     <div>
-      <h2>{% if can_view_submissions %}<a href="{% url 'competitions:team_detail' team.team_id competition.pk %}">{{ competition.name }}</a>{% else %}{{ competition.name }}{% endif %}</h2>
+      <h2>{% if can_view_submissions %}<a href="{% url 'competitions:team_detail' team.team_id competition.pk %}"><span class="entered">{{ competition.name }}</span></a>{% else %}<span class="entered">{{ competition.name }}</span>{% endif %}</h2>
       <p class="muted">{{ competition.category|default:"Competition" }}</p>
       {% if competition.total and competition.deadline %}
       <p><strong>Submission deadline:</strong> <time datetime="{{ competition.deadline|date:'c' }}">{{ competition.deadline|date:"M j, Y g:i A T" }}</time></p>

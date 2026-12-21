@@ -1,8 +1,10 @@
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from unittest.mock import patch
 
+from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -526,7 +528,7 @@ class AdminPortalTeamTests(TestCase):
 
     def test_admins_add_teams_through_the_staff_form(self):
         self.client.force_login(staff_user("admin@wccomps.org", "circus-admins"))
-        self.assertContains(self.client.get(reverse("admin:teams_team_add")), "Create team")
+        self.assertContains(self.client.get(reverse("admin:teams_team_add")), "Create Team")
 
     def test_dashboard_cards(self):
         self.client.force_login(staff_user("admin@wccomps.org", "circus-admins"))
@@ -703,7 +705,7 @@ class RegistrationValidationTests(TestCase):
         Season.objects.update(registration_open=False)
         login_url = reverse("accounts:login")
         page = self.client.get(url)
-        self.assertContains(page, f'href="{login_url}" class="button-link secondary outline"')
+        self.assertContains(page, f'href="{login_url}" role="button" class="secondary outline"')
         self.assertNotContains(page, reverse("accounts:login", query={"next": url}))
         response = self.client.post(login_url, {"username": self.existing.captain.email, "password": PASSWORD})
         self.assertRedirects(response, reverse("teams:dashboard"), fetch_redirect_response=False)
@@ -1497,7 +1499,7 @@ class JoinLinkTests(TestCase):
 
     def test_member_joins_with_their_answers(self):
         response = self.client.get(self.url)
-        self.assertContains(response, "Join team")
+        self.assertContains(response, "Join Team")
         response = self.client.post(self.url, {"full_name": "Jo Joiner", "email": "Jo@Example.edu"})
         self.assertContains(response, "You're on the team")
         member = self.team.members.get(email="jo@example.edu")
@@ -1816,7 +1818,7 @@ class TeamDetailsPlacementTests(TestCase):
 
 
 class StaffVerifyTests(TestCase):
-    """Organizers of the team's region and administrators can mark a captain or coach verified."""
+    """Organizers of the team's region and administrators can mark anyone on the team verified."""
 
     def setUp(self):
         self.team = services.register_team(Season.current(), registration())
@@ -1827,7 +1829,7 @@ class StaffVerifyTests(TestCase):
         self.assertFalse(self.captain.is_verified)
         self.client.force_login(west_organizer())
         page = self.client.get(reverse("admin:teams_team_change", args=[self.team.pk]))
-        self.assertContains(page, "Mark verified")
+        self.assertContains(page, "Mark Verified")
         self.client.post(self.url)
         self.captain.refresh_from_db()
         self.assertTrue(self.captain.is_verified)
@@ -1857,10 +1859,152 @@ class StaffVerifyTests(TestCase):
         self.captain.refresh_from_db()
         self.assertFalse(self.captain.is_verified)
 
-    def test_only_captains_and_coaches(self):
+    def test_any_team_member_can_be_marked_verified(self):
         team = services.register_team(Season.current(), registration(
             school_name="Other College", captain_email="cap2@example.edu", coach_email="coach2@example.edu",
             members=(("Ana Ruiz", "ana@example.edu", None, {}),)))
         student = team.members.get(email="ana@example.edu")
+        self.client.force_login(west_organizer())
+        page = self.client.get(reverse("admin:teams_team_change", args=[team.pk]))
+        verify_url = reverse("admin:teams_team_verify", args=[team.pk, student.pk])
+        self.assertContains(page, verify_url)
+        self.client.post(verify_url)
+        student.refresh_from_db()
+        self.assertTrue(student.is_verified)
         with self.assertRaises(TeamRuleError):
-            services.staff_verify(student, actor=None)
+            services.staff_verify(student, actor=None)  # already verified
+
+
+class StaffLinkTests(TestCase):
+    """Organizers of the team's region and administrators can take a link to send another way."""
+
+    def setUp(self):
+        self.team = services.register_team(Season.current(), registration(
+            members=(("Ana Ruiz", "ana@example.edu", None, {}),)))
+        self.coach = self.team.coaches[0]
+        self.student = self.team.members.get(email="ana@example.edu")
+
+    def link_url(self, member):
+        return reverse("admin:teams_team_link", args=[self.team.pk, member.pk])
+
+    def test_coach_gets_an_invitation_that_works(self):
+        self.client.force_login(west_organizer())
+        page = self.client.get(reverse("admin:teams_team_change", args=[self.team.pk]))
+        self.assertContains(page, self.link_url(self.coach))
+        response = self.client.post(self.link_url(self.coach))
+        link = response.context["link"]
+        self.assertIn("/invite/", link)
+        self.assertEqual(services.member_from_token(link.rstrip("/").rsplit("/", 1)[1]), self.coach)
+        event = self.team.events.get(kind="member.link_shared")
+        self.assertIn(self.coach.email, event.message)
+        self.assertEqual(len(mail.outbox), 0)  # nothing emailed
+
+    def test_student_link_verifies_them(self):
+        self.client.force_login(west_organizer())
+        link = self.client.post(self.link_url(self.student)).context["link"]
+        self.client.logout()
+        self.client.get(link[link.index("/", 8):])
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.is_verified)
+        used = self.team.events.get(kind="member.verified")
+        self.assertIn("with a link from staff", used.message)
+        self.assertTrue(used.data["via_staff_link"])
+
+    def test_audit_log_shows_taking_and_using_a_link(self):
+        organizer = west_organizer()
+        self.client.force_login(organizer)
+        self.client.post(self.link_url(self.coach))
+        self.client.post(reverse("admin:teams_team_join_link", args=[self.team.pk]), {"action": "create"})
+        self.client.force_login(staff_user("admin@wccomps.org", "circus-admins"))
+        log = self.client.get(reverse("admin:core_auditevent_changelist"))
+        self.assertContains(log, f"Staff took an invitation link for {self.coach.email}")
+        self.assertContains(log, "Created a new member join link")
+
+    def test_links_expire_after_48_hours(self):
+        self.assertEqual(settings.VERIFICATION_MAX_AGE, 48 * 3600)
+        self.assertEqual(settings.PASSWORD_RESET_TIMEOUT, 48 * 3600)
+        self.assertEqual(settings.DOCUMENT_LINK_MAX_AGE, 48 * 3600)
+        token = services.make_member_token(self.student, from_staff=True)
+        with patch("django.core.signing.time.time", return_value=time.time() + 48 * 3600 + 60):
+            self.assertIsNone(services.member_from_token(token))
+        self.assertEqual(services.member_from_token(token), self.student)
+
+    def test_other_regions_and_viewers_cant(self):
+        mapping = RoleMapping.objects.create(group_name="east-org", role="organizer")
+        mapping.regions.add(Region.objects.exclude(code__in=["western", "nationals"]).first())
+        self.client.force_login(staff_user("east@wccomps.org", "east-org"))
+        self.assertIn(self.client.post(self.link_url(self.coach)).status_code, (403, 404))
+        viewers = RoleMapping.objects.create(group_name="west-view", role="viewer")
+        viewers.regions.add(Region.objects.get(code="western"))
+        self.client.force_login(staff_user("view@wccomps.org", "west-view"))
+        self.assertIn(self.client.post(self.link_url(self.coach)).status_code, (403, 404))
+        self.assertFalse(self.team.events.filter(kind="member.link_shared").exists())
+        self.client.force_login(staff_user("admin@wccomps.org", "circus-admins"))
+        self.assertEqual(self.client.post(self.link_url(self.coach)).status_code, 200)
+
+    def test_not_for_people_already_verified(self):
+        services.staff_verify(self.student, actor=None)
+        with self.assertRaises(TeamRuleError):
+            services.staff_link(self.student, actor=None)
+
+    def test_staff_can_create_and_turn_off_the_join_link(self):
+        self.client.force_login(west_organizer())
+        url = reverse("admin:teams_team_join_link", args=[self.team.pk])
+        self.client.post(url, {"action": "create"})
+        self.team.refresh_from_db()
+        self.assertIsNotNone(self.team.join_code)
+        page = self.client.get(reverse("admin:teams_team_change", args=[self.team.pk]))
+        self.assertContains(page, str(self.team.join_code))
+        self.client.post(url, {"action": "disable"})
+        self.team.refresh_from_db()
+        self.assertIsNone(self.team.join_code)
+
+
+class ResendVerificationTests(TestCase):
+    """Anyone on the team who isn't verified can be sent a new link: captain, coaches and students."""
+
+    def setUp(self):
+        self.team = services.register_team(Season.current(), registration(
+            members=(("Ana Ruiz", "ana@example.edu", None, {}),)))
+        self.student = self.team.members.get(email="ana@example.edu")
+        mail.outbox.clear()
+
+    def test_student_gets_a_verification_email_that_works(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            services.resend(self.student, actor=None)
+        self.assertEqual(len(mail.outbox), 1)
+        body = mail.outbox[0].body
+        self.assertIn("on the roster of team", body)
+        self.assertIn("48 hours", body)
+        path = re.search(r"https?://[^/\s]+(/\S+)", body).group(1)
+        self.client.get(path)
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.is_verified)
+
+    def test_staff_see_resend_for_students(self):
+        self.client.force_login(west_organizer())
+        page = self.client.get(reverse("admin:teams_team_change", args=[self.team.pk]))
+        self.assertContains(page, reverse("admin:teams_team_resend", args=[self.team.pk, self.student.pk]))
+
+    def test_bulk_resend_reaches_everyone_unverified(self):
+        self.client.force_login(west_organizer())
+        url = reverse("admin:teams_team_changelist")
+        data = {"action": "bulk_resend", "_selected_action": [self.team.pk]}
+        page = self.client.post(url, data)
+        self.assertContains(page, self.student.email)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(url, {**data, "apply": "1"})
+        unverified = [m.email for m in self.team.members.all() if not m.is_verified]
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), sorted(unverified))
+
+    def test_only_staff_resend_verification_and_the_team_can_still_reinvite_coaches(self):
+        captain = self.team.captain
+        self.client.force_login(captain.user)
+        for member in (captain, self.student):
+            url = reverse("teams:member_resend", args=[self.team.team_id, member.pk])
+            self.assertEqual(self.client.post(url).status_code, 403)
+        page = self.client.get(reverse("teams:dashboard") + f"?team={self.team.team_id}")
+        self.assertNotContains(page, "Resend Verification")
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("teams:member_resend", args=[self.team.team_id, self.team.coaches[0].pk]))
+        self.assertEqual([m.to[0] for m in mail.outbox], [self.team.coaches[0].email])

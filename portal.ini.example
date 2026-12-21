@@ -55,4 +55,4 @@ staff_login = local
 [documents]
 ; Uploaded resumes and releases. Outside the web root; back it up.
 ; storage_dir = /var/lib/circus/private_media
-; link_seconds = 2592000
+; link_seconds = 172800

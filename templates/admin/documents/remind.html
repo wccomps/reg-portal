@@ -33,7 +33,7 @@
 
             <div class="flex flex-row gap-2">
                 {% component "unfold/components/button.html" with submit=1 name="preview" variant="default" %}Preview{% endcomponent %}
-                {% if preview %}{% component "unfold/components/button.html" with submit=1 name="send" %}Send to {{ preview|length }} team{{ preview|length|pluralize }}{% endcomponent %}{% endif %}
+                {% if preview %}{% component "unfold/components/button.html" with submit=1 name="send" %}Send to {{ preview|length }} Team{{ preview|length|pluralize }}{% endcomponent %}{% endif %}
                 {% component "unfold/components/button.html" with href=change_url variant="default" %}Cancel{% endcomponent %}
             </div>
         </form>

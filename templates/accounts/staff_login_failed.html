@@ -7,8 +7,8 @@
   </header>
   <p class="notice">Single sign-on can fail if you cancel it, your staff account has no email address, or its email address is already used by a team account.</p>
   <div class="actions">
-    <a href="{% url 'accounts:staff_login' %}" class="button-link">Try staff sign-in again</a>
-    <a href="{% url 'accounts:login' %}">Go to team login</a>
+    <a href="{% url 'accounts:staff_login' %}" role="button">Try Staff Sign-In Again</a>
+    <a href="{% url 'accounts:login' %}">Go to Team Login</a>
   </div>
 </section>
 {% endblock %}

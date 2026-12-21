@@ -6,14 +6,14 @@
     <header class="account-heading">
       <h1 id="login-heading">Log in</h1>
       <p>Team captains and coaches, enter your email and password.</p>
-      {% if oidc_enabled or local_staff or emergency_login %}<a class="staff-jump" href="#staff-login-heading">Staff sign-in</a>{% endif %}
+      {% if oidc_enabled or local_staff or emergency_login %}<a class="staff-jump" href="#staff-login-heading">Staff Sign-In</a>{% endif %}
     </header>
     <form method="post">{% csrf_token %}
       {% include "form_fields.html" %}
       <input type="hidden" name="next" value="{{ next }}">
       <div class="actions">
-        <button type="submit">Log in</button>
-        <a href="{% url 'accounts:password_reset' %}">Forgot your password?</a>
+        <button type="submit">Log In</button>
+        <a href="{% url 'accounts:password_reset' %}">Forgot Your Password?</a>
       </div>
     </form>
     <div class="account-support">
@@ -21,7 +21,7 @@
         <p>New team? <a href="{% url 'teams:register' %}">Register your team</a>.</p>
       {% endif %}
       <p>Invited as a coach or captain? Accept the invitation in your email first.</p>
-      <p>Joining as a team member? Ask your captain or coach for a private join link. No login is needed.</p>
+      <p>Joining as a team member? Ask your captain or coach for your team's join link.</p>
     </div>
   </section>
   <section class="account-staff-path" aria-labelledby="staff-login-heading">

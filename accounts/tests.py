@@ -244,11 +244,11 @@ class LocalStaffTests(TestCase):
                     self.assertNotContains(response, "Log in with a password")
                     if enabled:
                         self.assertContains(response, "Only emergency administrator login is available")
-                        self.assertContains(response, "Emergency administrator login")
+                        self.assertContains(response, "Emergency Administrator Login")
                         self.assertNotContains(response, "Staff sign-in is unavailable")
                     else:
                         self.assertContains(response, "Staff sign-in is unavailable")
-                        self.assertNotContains(response, "Emergency administrator login")
+                        self.assertNotContains(response, "Emergency Administrator Login")
 
     @override_settings(LOCAL_STAFF_LOGIN=True)
     def test_inactive_only_region_hides_creation_actions(self):

@@ -5,7 +5,7 @@
   {% if is_team_member %}
   <a class="back-link" href="{% url 'teams:dashboard' %}?team={{ team.team_id }}">Back to Team Info</a>
   {% elif can_view_admin_team %}
-  <a class="back-link" href="{% url 'admin:teams_team_change' team.pk %}">Back to team record</a>
+  <a class="back-link" href="{% url 'admin:teams_team_change' team.pk %}">Back to Team Record</a>
   {% endif %}
   <hgroup>
     <h1>Documents</h1>
@@ -20,13 +20,13 @@
   {% if link_people %}
   <section class="upload-links" aria-labelledby="upload-links">
     <h2 id="upload-links">Upload links for students</h2>
-    <p class="prose">Email a private link so a student can upload and download their own documents without an account. Each link is valid for {{ link_days }} days.</p>
+    <p class="prose">Email a private link so a student can upload and download their own documents without an account. Each link works for {{ link_lifetime }}.</p>
     <ul>
       {% for m in link_people %}
       <li>
         <form method="post" action="{% url 'documents:send_link' team.team_id m.pk %}">{% csrf_token %}
           <div><strong>{{ m.full_name }}</strong><br><small class="muted">{{ m.email }}</small></div>
-          <button type="submit" class="secondary outline" aria-label="Email upload link to {{ m.full_name }}">Email upload link</button>
+          <button type="submit" class="secondary outline" aria-label="Email upload link to {{ m.full_name }}">Email Upload Link</button>
         </form>
       </li>
       {% endfor %}

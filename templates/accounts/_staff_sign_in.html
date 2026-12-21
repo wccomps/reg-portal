@@ -10,11 +10,11 @@
 {% if oidc_enabled or local_staff or emergency_login %}
   <div class="actions">
     {% if oidc_enabled %}
-      <a href="{% url 'oidc_authentication_init' %}?next={{ staff_next|urlencode }}" class="button-link{% if embedded %} secondary outline{% endif %}">Sign in with SSO</a>
+      <a href="{% url 'oidc_authentication_init' %}?next={{ staff_next|urlencode }}" role="button"{% if embedded %} class="secondary outline"{% endif %}>Sign In with SSO</a>
     {% endif %}
     {% if local_staff or emergency_login %}
-      <a href="{% if not embedded %}{% url 'accounts:login' %}?next={{ staff_next|urlencode }}{% endif %}{% if embedded or emergency_login %}#id_username{% endif %}"{% if not embedded and local_staff %} class="button-link{% if oidc_enabled %} secondary outline{% endif %}"{% endif %}>
-        {% if local_staff %}Log in with a password{% else %}Emergency administrator login{% endif %}
+      <a href="{% if not embedded %}{% url 'accounts:login' %}?next={{ staff_next|urlencode }}{% endif %}{% if embedded or emergency_login %}#id_username{% endif %}"{% if not embedded and local_staff %} role="button"{% if oidc_enabled %} class="secondary outline"{% endif %}{% endif %}>
+        {% if local_staff %}Log In with a Password{% else %}Emergency Administrator Login{% endif %}
       </a>
     {% endif %}
   </div>

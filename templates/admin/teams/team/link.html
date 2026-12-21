@@ -1,0 +1,47 @@
+{% extends "admin/base_site.html" %}
+{% load unfold %}
+
+{% block breadcrumbs %}{% endblock %}
+
+{% block content %}
+<div class="portal-page">
+    <h2 class="portal-title"><span class="entered">{{ title }}</span></h2>
+    <div class="portal-form">
+        <div class="portal-prose mb-6">
+            <p>
+                {% if what == "invitation" %}Invitation for {{ member.get_kind_display|lower }} {{ member.email }} to set up their account.
+                {% else %}Verification link for {{ member.get_kind_display|lower }} {{ member.email }}.{% endif %}
+                Send it to them yourself, for example by text or chat, when the email isn't arriving.
+            </p>
+            <p>It works for {{ lifetime }}. Anyone who has it can act as this person, so send it only to them. Getting this link is recorded on the team's timeline.</p>
+        </div>
+        <label for="staff-link" class="block font-semibold mb-2">Link</label>
+        <div class="portal-actions mb-2">
+            <input type="text" id="staff-link" value="{{ link }}" readonly class="border border-base-200 dark:border-base-700 rounded-default px-3 py-2 w-full bg-white dark:bg-base-900" onfocus="this.select()">
+        </div>
+        <div class="portal-actions">
+            {% component "unfold/components/button.html" with submit=1 variant="primary" %}<span id="staff-link-copy">Copy Link</span>{% endcomponent %}
+            {% component "unfold/components/button.html" with href=change_url variant="default" %}Back to Team{% endcomponent %}
+        </div>
+        <p id="staff-link-status" class="portal-muted mt-2" role="status"></p>
+    </div>
+</div>
+<script>
+    (() => {
+        const input = document.getElementById("staff-link");
+        const button = document.getElementById("staff-link-copy").closest("button, a");
+        const status = document.getElementById("staff-link-status");
+        button.addEventListener("click", async (event) => {
+            event.preventDefault();
+            try {
+                await navigator.clipboard.writeText(input.value);
+                status.textContent = "Link copied.";
+            } catch {
+                input.focus();
+                input.select();
+                status.textContent = "Couldn't copy automatically. Copy the selected link.";
+            }
+        });
+    })();
+</script>
+{% endblock %}

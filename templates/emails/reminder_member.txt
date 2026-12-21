@@ -11,5 +11,5 @@ Upload them here. You don't need an account:
 
 {{ link }}
 
-This link is private to you and works for {{ days }} days.
+This link is private to you and works for {{ lifetime }}.
 {% endautoescape %}

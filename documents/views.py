@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.roles import Role, has_role
+from core.emails import lifetime
 from teams import services as team_services
 from teams.models import TeamMember
 from teams.views import load_team
@@ -137,7 +138,7 @@ def team_documents(request, team_id):
         "upload_error": upload_error,
         "is_team_member": is_team_member,
         "can_view_admin_team": not is_team_member and has_role(user, Role.VIEWER, team.region),
-        "link_days": settings.DOCUMENT_LINK_MAX_AGE // 86400,
+        "link_lifetime": lifetime(settings.DOCUMENT_LINK_MAX_AGE),
     })
 
 

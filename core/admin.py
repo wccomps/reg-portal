@@ -494,7 +494,7 @@ class EmailLogAdmin(ModelAdmin):
     def team_display(self, obj):
         return obj.team_label or "–"
 
-    @action(description="Send a test email", url_path="send-test", icon="send")
+    @action(description="Send a Test Email", url_path="send-test", icon="send")
     def send_test(self, request):
         if not self.has_view_permission(request):
             raise PermissionDenied

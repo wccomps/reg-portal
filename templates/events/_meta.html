@@ -1,3 +1,3 @@
-{% if event.category %}{% include "_status.html" with color=event.category.color label=event.category.name only %}{% endif %}
+{% if event.category %}<mark class="status">{{ event.category.name }}</mark>{% endif %}
 {% if event.is_happening %}<mark>Happening now</mark>{% endif %}
 <small>{% for region in event.regions.all %}{{ region }}{% if not forloop.last %}, {% endif %}{% empty %}All regions{% endfor %}</small>

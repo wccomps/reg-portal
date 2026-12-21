@@ -81,7 +81,7 @@
     {% if coach_error or coaches.non_form_errors %}<p class="notice">{{ coach_error|default_if_none:"" }} {{ coaches.non_form_errors|join:" " }}</p>{% endif %}
     <div id="coaches-rows">{% for row in coaches %}{% include "teams/_register_person.html" with title="Coach" %}{% endfor %}</div>
     <template id="coaches-template">{% include "teams/_register_person.html" with row=coaches.empty_form title="Coach" %}</template>
-    <button type="button" class="secondary outline" id="coaches-add" aria-controls="coaches-rows" hidden>+ Add coach</button>
+    <button type="button" class="secondary outline" id="coaches-add" aria-controls="coaches-rows" hidden>+ Add Coach</button>
     {% if coaches.max_num > 1 %}<noscript><p>Complete as many coach rows as your region requires. Leave any unused rows blank.</p></noscript>{% endif %}
   </article>
   {% endif %}
@@ -93,7 +93,7 @@
     <div id="members-rows">{% for row in members %}{% include "teams/_register_person.html" with title="Team member" %}{% endfor %}</div>
     <template id="members-template">{% include "teams/_register_person.html" with row=members.empty_form title="Team member" %}</template>
     <div class="actions">
-      <button type="button" class="secondary outline" id="members-add" aria-controls="members-rows" hidden>+ Add team member</button>
+      <button type="button" class="secondary outline" id="members-add" aria-controls="members-rows" hidden>+ Add Team Member</button>
       <small class="muted" role="status" id="members-count"></small>
     </div>
   </article>
@@ -101,7 +101,7 @@
   <footer class="team-registration-submit">
     <p>After registering, check Team Info for outstanding requirements.</p>
     {% include "_privacy_notice.html" %}
-    <button type="submit">Register team</button>
+    <button type="submit">Register Team</button>
   </footer>
 </form>
 </div>

@@ -6,4 +6,4 @@ As captain you manage the team's roster, details and documents. To confirm and s
 
 {{ link }}
 
-This link expires in 7 days. If this isn't you, reply to let the organizers know.
+This link expires in {{ lifetime }}. If this isn't you, reply to let the organizers know.

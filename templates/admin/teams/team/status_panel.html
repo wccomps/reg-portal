@@ -4,6 +4,12 @@
     <section class="portal-section" aria-labelledby="team-status">
         <h2 class="portal-display" id="team-status">Status</h2>
         <p>{% include "unfold/helpers/label.html" with text=team.state.name variant="primary" %}</p>
+        <dl class="portal-facts">
+            <div><dt>Team ID</dt><dd><code>{{ team.team_id }}</code></dd></div>
+            <div><dt>Season</dt><dd>{{ team.season }}</dd></div>
+            <div><dt>Regional</dt><dd>{{ team.region }}</dd></div>
+            <div><dt>Registered</dt><dd>{{ team.created_at|date:"M j, Y" }}</dd></div>
+        </dl>
         <ul class="portal-checklist">
             {% for key, label, done in checklist %}
                 <li>
@@ -46,33 +52,49 @@
             <div class="portal-actions mt-4">
                 {% if can_manage %}
                     {% url 'admin:teams_team_roster' team.pk as roster_url %}
-                    {% component "unfold/components/button.html" with href=roster_url variant="default" %}{% if roster_open.0 %}Lock or change roster{% else %}Reopen roster{% endif %}{% endcomponent %}
+                    {% component "unfold/components/button.html" with href=roster_url variant="default" %}{% if roster_open.0 %}Lock or Change Roster{% else %}Reopen Roster{% endif %}{% endcomponent %}
                 {% endif %}
                 {% if can_move %}
                     {% url 'admin:teams_team_move' team.pk as move_url %}
-                    {% component "unfold/components/button.html" with href=move_url variant="default" %}Move region{% endcomponent %}
+                    {% component "unfold/components/button.html" with href=move_url variant="default" %}Move Region{% endcomponent %}
                 {% endif %}
             </div>
+        {% endif %}
+        {% if can_manage %}
+            <div class="portal-prose mt-4">
+                <p><strong>Join link for team members</strong></p>
+                {% if join_url %}
+                    <p><code class="select-all break-all">{{ join_url }}</code></p>
+                    <p class="portal-muted">Anyone with it can add themselves to the roster while it's open.</p>
+                {% else %}
+                    <p class="portal-muted">Off. Students can add themselves with a join link instead of being added one by one.</p>
+                {% endif %}
+            </div>
+            <form method="post" action="{% url 'admin:teams_team_join_link' team.pk %}" class="portal-actions mt-2">
+                {% csrf_token %}
+                {% component "unfold/components/button.html" with submit=1 variant="default" size="sm" name="action" value="create" %}{% if join_url %}Replace Join Link{% else %}Create Join Link{% endif %}{% endcomponent %}
+                {% if join_url %}<button type="submit" name="action" value="disable" class="portal-link text-sm">Turn Off</button>{% endif %}
+            </form>
         {% endif %}
         <ul class="portal-actions mt-3">
             <li><a class="portal-link" href="{{ documents_url }}">Documents</a></li>
             <li><a class="portal-link" href="{{ competitions_url }}">Competitions</a></li>
-            <li><a class="portal-link" href="{{ roster_csv_url }}">Export roster</a></li>
+            <li><a class="portal-link" href="{{ roster_csv_url }}">Export Roster</a></li>
         </ul>
     </section>
 
-    <section class="portal-section portal-team-contacts" aria-labelledby="team-contacts">
-        <h2 class="portal-display" id="team-contacts">Contacts</h2>
+    <section class="portal-section portal-team-contacts" aria-labelledby="team-people">
+        <h2 class="portal-display" id="team-people">People</h2>
         {% if can_manage %}{% url 'admin:teams_team_coach' team.pk as coach_url %}{% endif %}
         <ul class="portal-contacts">
-            {% for m in contacts %}
+            {% for m in people %}
                 <li>
                     <div>
-                        <p><strong>{{ m.full_name }}</strong> <span class="portal-muted">· {{ m.get_kind_display }}</span></p>
+                        <p><strong>{{ m.full_name }}</strong> <span class="portal-muted">· {{ m.get_kind_display }}{% if m.is_alternate %} (alternate){% endif %}</span></p>
                         <p>{{ m.email }}</p>
                         {% if m.is_verified %}<p class="portal-success">Verified</p>
-                        {% elif m.declined_at %}<p class="portal-warning">Declined the invitation</p>
-                        {% else %}<p class="portal-muted">Not verified yet</p>{% endif %}
+                        {% elif m.declined_at %}<p class="portal-warning">Declined Invitation</p>
+                        {% else %}<p class="portal-muted">Not Verified</p>{% endif %}
                     </div>
                     {% if can_manage and not m.is_verified or can_manage and m.kind == "coach" %}
                         <div class="portal-actions">
@@ -80,12 +102,16 @@
                                 <form method="post" action="{% url 'admin:teams_team_resend' team.pk m.pk %}">
                                     {% csrf_token %}
                                     {% if m.declined_at %}<p class="portal-muted">Reinviting restores this coach as pending.</p>{% endif %}
-                                    {% component "unfold/components/button.html" with submit=1 variant="default" size="sm" %}{% if m.declined_at %}Reinvite coach<span class="sr-only"> {{ m.full_name }}</span>{% else %}{% if m.kind == "coach" %}Resend invite{% else %}Resend verification{% endif %}<span class="sr-only"> to {{ m.full_name }}</span>{% endif %}{% endcomponent %}
+                                    {% component "unfold/components/button.html" with submit=1 variant="default" size="sm" %}{% if m.declined_at %}Reinvite Coach<span class="sr-only"> {{ m.full_name }}</span>{% else %}{% if m.kind == "coach" %}Resend Invite{% else %}Resend Verification{% endif %}<span class="sr-only"> to {{ m.full_name }}</span>{% endif %}{% endcomponent %}
                                 </form>
                                 {% if not m.declined_at %}
+                                    <form method="post" action="{% url 'admin:teams_team_link' team.pk m.pk %}">
+                                        {% csrf_token %}
+                                        {% component "unfold/components/button.html" with submit=1 variant="default" size="sm" %}Get Link<span class="sr-only"> for {{ m.full_name }}</span>{% endcomponent %}
+                                    </form>
                                     <form method="post" action="{% url 'admin:teams_team_verify' team.pk m.pk %}" onsubmit="return confirm('Mark {{ m.email|escapejs }} as verified without them clicking the link? Only do this if you know the address is theirs.')">
                                         {% csrf_token %}
-                                        {% component "unfold/components/button.html" with submit=1 variant="default" size="sm" %}Mark verified<span class="sr-only"> {{ m.full_name }}</span>{% endcomponent %}
+                                        {% component "unfold/components/button.html" with submit=1 variant="default" size="sm" %}Mark Verified<span class="sr-only"> {{ m.full_name }}</span>{% endcomponent %}
                                     </form>
                                 {% endif %}
                             {% endif %}
@@ -102,11 +128,11 @@
                     {% endif %}
                 </li>
             {% empty %}
-                <li><p class="portal-muted">No contacts yet.</p></li>
+                <li><p class="portal-muted">No one on the team yet.</p></li>
             {% endfor %}
         </ul>
         {% if can_manage %}
-            <div class="mt-3">{% component "unfold/components/button.html" with href=coach_url variant="default" size="sm" %}Add coach{% endcomponent %}</div>
+            <div class="mt-3">{% component "unfold/components/button.html" with href=coach_url variant="default" size="sm" %}Add Coach{% endcomponent %}</div>
         {% endif %}
     </section>
 
@@ -117,7 +143,7 @@
                 <p><strong>{% if documents_outstanding %}{{ documents_outstanding }} missing or rejected{% else %}Nothing missing{% endif %}</strong> · {{ documents_waiting }} waiting for review · {{ documents_done }} accepted</p>
                 {% regroup document_slots by region as groups %}
                 {% for group in groups %}
-                    {% if groups|length > 1 %}<h3 class="portal-heading">{{ group.grouper }}</h3>{% endif %}
+                    {% if groups|length > 1 %}<h3 class="portal-heading"><span class="entered">{{ group.grouper }}</span></h3>{% endif %}
                     <ul>
                         {% for slot in group.list %}
                             {% with status=slot.status %}
@@ -136,7 +162,7 @@
             {% endif %}
         </div>
         <div class="mt-3">
-            {% component "unfold/components/button.html" with href=documents_url variant="default" size="sm" %}{% if can_manage %}Open documents and upload{% else %}View documents{% endif %}{% endcomponent %}
+            {% component "unfold/components/button.html" with href=documents_url variant="default" size="sm" %}{% if can_manage %}Open Documents and Upload{% else %}View Documents{% endif %}{% endcomponent %}
         </div>
     </section>
 </div>
