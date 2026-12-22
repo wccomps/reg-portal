@@ -1,0 +1,7 @@
+{% extends "admin/teams/team/_action_page.html" %}
+{% block intro %}
+    {% if old %}<p>The current captain is <strong class="entered">{{ old.full_name }}</strong> ({{ old.email }}).</p>{% endif %}
+    <p>Pick a team member on the roster to make them captain, or enter a new person.</p>
+    <p>A new captain without an account receives an email invitation to set one up. Only the captain and coaches can sign in and manage <strong>{{ team.team_id }}</strong>, so a captain kept on the roster as a team member loses that access.</p>
+{% endblock %}
+{% block submit_label %}{% if old %}Change Captain{% else %}Add Captain{% endif %}{% endblock %}

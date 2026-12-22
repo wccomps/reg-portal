@@ -1124,7 +1124,10 @@ class CsvImportTests(TestCase):
         self.assertTrue(roster["abe@alpha.edu"].is_alternate)
         self.assertEqual(Team.objects.get(school_name="Beta University").school_state, "NV")
         self.assertEqual(Team.objects.count(), 2)
-        self.assertEqual(len(mail.outbox), 4)
+        # Captains and coaches get invitations; students get a verification email.
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), [
+            "abe@alpha.edu", "al@alpha.edu", "amy@alpha.edu", "ann@alpha.edu", "bea@beta.edu", "bo@beta.edu",
+        ])
 
     def test_csv_parser_limit_is_a_file_error(self):
         import csv
@@ -1873,6 +1876,135 @@ class StaffVerifyTests(TestCase):
         self.assertTrue(student.is_verified)
         with self.assertRaises(TeamRuleError):
             services.staff_verify(student, actor=None)  # already verified
+
+
+class StudentVerificationEmailTests(TestCase):
+    """Every way a student lands on a roster emails them a verification link."""
+
+    def outbox_for(self, email):
+        return [m for m in mail.outbox if m.to == [email]]
+
+    def assert_verification_sent(self, email):
+        sent = self.outbox_for(email)
+        self.assertEqual(len(sent), 1, f"expected one email to {email}")
+        self.assertIn("/verify/", sent[0].body)
+        self.assertIn("roster", sent[0].body)
+
+    def test_students_listed_at_registration(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            services.register_team(Season.current(), registration(
+                members=(("Ana Ruiz", "ana@example.edu", None, {}),)))
+        self.assert_verification_sent("ana@example.edu")
+
+    def test_students_on_a_team_staff_create(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            services.register_team(Season.current(), registration(
+                members=(("Ana Ruiz", "ana@example.edu", None, {}),)), staff=west_organizer())
+        self.assert_verification_sent("ana@example.edu")
+
+    def test_student_the_team_adds(self):
+        team = services.register_team(Season.current(), registration())
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            services.add_member(team, full_name="Ben Ng", email="ben@example.edu", actor=team.captain.user)
+        self.assert_verification_sent("ben@example.edu")
+
+    def test_student_who_joins_with_the_link(self):
+        team = services.register_team(Season.current(), registration())
+        services.set_join_link(team, enabled=True)
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            services.add_member(Team.objects.get(pk=team.pk), full_name="Jo Joiner", email="jo@example.edu",
+                                via_join_link=True)
+        self.assert_verification_sent("jo@example.edu")
+
+    def test_new_address_must_be_verified_again(self):
+        team = services.register_team(Season.current(), registration(
+            members=(("Ana Ruiz", "ana@example.edu", None, {}),)))
+        student = team.members.get(email="ana@example.edu")
+        services.staff_verify(student, actor=None)
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            services.update_member(student, full_name="Ana Ruiz", email="ana.ruiz@example.edu",
+                                   actor=team.captain.user)
+        student.refresh_from_db()
+        self.assertFalse(student.is_verified)
+        self.assert_verification_sent("ana.ruiz@example.edu")
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):  # other edits send nothing
+            services.update_member(student, full_name="Ana R. Ruiz", email="ana.ruiz@example.edu",
+                                   actor=team.captain.user)
+        self.assertEqual(mail.outbox, [])
+
+
+class ChangeCaptainTests(TestCase):
+    """Organizers of the team's region and administrators can replace the captain."""
+
+    def setUp(self):
+        self.team = services.register_team(Season.current(), registration(
+            members=(("Ana Ruiz", "ana@example.edu", None, {}),)))
+        self.captain = self.team.captain
+        self.student = self.team.members.get(email="ana@example.edu")
+        self.url = reverse("admin:teams_team_captain", args=[self.team.pk])
+        mail.outbox.clear()
+
+    def test_change_button_on_the_captains_row(self):
+        self.client.force_login(west_organizer())
+        page = self.client.get(reverse("admin:teams_team_change", args=[self.team.pk]))
+        self.assertContains(page, self.url)
+        self.assertContains(page, "Change<span class=\"sr-only\"> captain")
+
+    def test_promote_a_team_member_and_keep_the_old_captain(self):
+        self.client.force_login(west_organizer())
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(self.url, {"member": self.student.pk, "old_captain": "keep"})
+        self.assertRedirects(response, reverse("admin:teams_team_change", args=[self.team.pk]))
+        self.captain.refresh_from_db()
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.kind, TeamMember.Kind.CAPTAIN)
+        self.assertEqual(self.captain.kind, TeamMember.Kind.MEMBER)
+        self.assertIsNone(services.member_role_for(self.captain.user, self.team))  # no longer manages the team
+        self.assertEqual([m.to for m in mail.outbox], [[self.student.email]])
+        self.assertIn("/invite/", mail.outbox[0].body)
+        event = self.team.events.get(kind="captain.changed")
+        self.assertIn("stays on the roster as a team member", event.message)
+
+    def test_new_person_and_remove_the_old_captain(self):
+        self.client.force_login(west_organizer())
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(self.url, {
+                "full_name": "Nia New", "email": "Nia@Example.edu", "old_captain": "remove",
+            })
+        captain = self.team.members.get(kind=TeamMember.Kind.CAPTAIN)
+        self.assertEqual((captain.full_name, captain.email), ("Nia New", "nia@example.edu"))
+        self.assertFalse(self.team.members.filter(pk=self.captain.pk).exists())
+        self.assertEqual([m.to for m in mail.outbox], [["nia@example.edu"]])
+        # The invitation sets up their account and makes them captain of the team.
+        token = mail.outbox[0].body.split("/invite/")[1].split("/")[0]
+        self.assertEqual(services.member_from_token(token), captain)
+
+    def test_form_needs_exactly_one_new_captain(self):
+        self.client.force_login(west_organizer())
+        both = self.client.post(self.url, {"member": self.student.pk, "full_name": "X", "email": "x@example.edu"})
+        self.assertContains(both, "not both")
+        neither = self.client.post(self.url, {"old_captain": "keep"})
+        self.assertContains(neither, "Pick a team member, or enter")
+        taken = self.client.post(self.url, {"full_name": "Dup", "email": self.student.email, "old_captain": "keep"})
+        self.assertContains(taken, "already on this team")
+        self.assertEqual(self.team.members.get(kind=TeamMember.Kind.CAPTAIN), self.captain)
+
+    def test_only_the_regions_staff(self):
+        mapping = RoleMapping.objects.create(group_name="east-org", role="organizer")
+        mapping.regions.add(Region.objects.exclude(code__in=["western", "nationals"]).first())
+        for user in (staff_user("east@wccomps.org", "east-org"), self.captain.user):
+            self.client.force_login(user)
+            self.assertIn(self.client.post(self.url, {"member": self.student.pk}).status_code, (302, 403, 404))
+        with self.assertRaises(PermissionDenied):
+            services.change_captain(self.team, actor=self.captain.user, member=self.student)
+        self.assertEqual(self.team.members.get(kind=TeamMember.Kind.CAPTAIN), self.captain)
+        self.client.force_login(staff_user("admin@wccomps.org", "circus-admins"))
+        self.client.post(self.url, {"member": self.student.pk, "old_captain": "keep"})
+        self.assertEqual(self.team.members.get(kind=TeamMember.Kind.CAPTAIN), self.student)
 
 
 class StaffLinkTests(TestCase):
