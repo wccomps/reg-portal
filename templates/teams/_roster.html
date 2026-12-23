@@ -42,13 +42,16 @@
       {% include "teams/_person.html" with member=m only %}
       <div class="team-person-role">
         <span>{% if m.is_alternate %}Alternate{% else %}{{ m.get_kind_display }}{% endif %}</span>
-        <small{% if m.is_verified %} class="is-done"{% endif %}>{% if m.is_verified %}Verified{% else %}Not Verified{% endif %}</small>
+        <small{% if m.is_verified %} class="is-done"{% endif %}>{% if m.is_verified %}Verified{% elif m.kind == "captain" and not m.user_id %}Invitation Pending{% else %}Not Verified{% endif %}</small>
         {% if m.is_graduate %}<small>Graduate Student</small>{% endif %}
         {% if m.presentation_role %}<small>{{ m.presentation_role }}</small>{% endif %}
       </div>
       <div class="actions team-person-actions">
         {% if can_edit_roster %}
           <a href="{% url 'teams:member_edit' team.team_id m.id %}" aria-label="Edit {{ m.full_name }}">Edit</a>
+        {% endif %}
+        {% if m.kind == "captain" and can_invite_captain %}
+          <form method="post" action="{% url 'teams:member_resend' team.team_id m.id %}">{% csrf_token %}<button type="submit" class="secondary outline" aria-label="Resend invite to {{ m.full_name }}">Resend Invite</button></form>
         {% endif %}
         {% if can_edit_roster and m.kind == "member" %}
           <form method="post" action="{% url 'teams:member_remove' team.team_id m.id %}" onsubmit="return confirm('Remove {{ m.full_name|escapejs }} from the team?')">{% csrf_token %}<button type="submit" class="secondary outline" aria-label="Remove {{ m.full_name }}">Remove</button></form>
