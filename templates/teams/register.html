@@ -44,10 +44,10 @@
     {{ form.state_regions|json_script:"state-regions" }}
     {{ region_limits|json_script:"region-limits" }}
     {{ question_regions|json_script:"question-regions" }}
-    <details>
+    <details id="region-rules">
       <summary>Deadlines and team rules by region</summary>
       <ul>{% for region, rules in open_regions %}
-        <li><strong>{{ region }}</strong>: {{ rules.summary }}{% if rules.registration_closes %}. Registration closes {{ rules.registration_closes|date:"M j, Y g:i A" }}{% endif %}{% if rules.roster_deadline %}. Roster deadline: {{ rules.roster_deadline|date:"M j, Y g:i A" }}{% endif %}.</li>
+        <li data-region="{{ region.pk }}"><strong>{{ region }}</strong>: {{ rules.summary }}{% if rules.registration_closes %}. Registration closes {{ rules.registration_closes|date:"M j, Y g:i A" }}{% endif %}{% if rules.roster_deadline %}. Roster deadline: {{ rules.roster_deadline|date:"M j, Y g:i A" }}{% endif %}.</li>
       {% endfor %}</ul>
     </details>
   </article>
@@ -58,7 +58,7 @@
   </article>
   {% endif %}
   <article>
-    <h2 id="you-heading">Team captain (you)</h2>
+    <h2 id="you-heading">You (Team Captain)</h2>
     {% include "_field.html" with field=form.registering_as %}
     {% include "_field.html" with field=form.captain_name %}
     {% if form.captain_email %}
@@ -294,6 +294,9 @@
   const coachRule = document.getElementById("coach-rule");
   const defaultRule = coachRule?.textContent;
 
+  // A coach registering counts as one of the team's coaches.
+  const asCoach = () => document.querySelector('[name="registering_as"]:checked')?.value === "coach";
+
   function rows(prefix, label, maximum) {
     const container = document.getElementById(`${prefix}-rows`);
     if (!container) return () => {};
@@ -302,7 +305,8 @@
     const add = document.getElementById(`${prefix}-add`);
     const pattern = new RegExp(`${prefix}-(\\d+|__prefix__)-`, "g");
     const children = container.children;
-    const cap = () => chosen()?.[prefix === "coaches" ? "max_coaches" : prefix] ?? maximum;
+    const registrant = () => prefix === "coaches" && asCoach() ? 1 : 0;
+    const cap = () => Math.max((chosen()?.[prefix === "coaches" ? "max_coaches" : prefix] ?? maximum) - registrant(), 0);
     function update(start = children.length) {
       for (let i = start; i < children.length; i++) {
         children[i].querySelector("h3").textContent = `${label} ${i + 1}`;
@@ -345,13 +349,19 @@
     return initial => {
       const start = children.length;
       if (prefix === "coaches") {
-        const minimum = Math.min(cap(), Math.max(1, chosen()?.min_coaches ?? 0));
-        while (children.length > (initial ? minimum : cap())) {
+        // Other coaches the region still needs; a captain always sees at least one row.
+        const needed = (chosen()?.min_coaches ?? 0) - registrant();
+        const minimum = Math.min(cap(), registrant() ? Math.max(needed, 0) : Math.max(needed, 1));
+        while (children.length > (initial || registrant() ? minimum : cap())) {
           const last = container.lastElementChild;
           if (last.querySelector(".notice, .field-error") || [...last.querySelectorAll("input")].some(input => input.value)) break;
           last.remove();
         }
         while (children.length < minimum) append();
+        // Registering as a coach with no other coaches to add: no Coaches section.
+        const section = document.getElementById("coaches-section");
+        section.hidden = registrant() && children.length === 0;
+        document.getElementById("coaches-heading").textContent = registrant() ? "Other Coaches" : "Coaches";
       }
       update(start);
     };
@@ -377,7 +387,7 @@
   // A coach registering: "you" is a coach, the captain is invited, captain questions wait for them.
   function showRegistrant() {
     const asCoach = document.querySelector('[name="registering_as"]:checked')?.value === "coach";
-    document.getElementById("you-heading").textContent = asCoach ? "You (coach)" : "Team captain (you)";
+    document.getElementById("you-heading").textContent = asCoach ? "You (Coach)" : "You (Team Captain)";
     for (const [selector, show] of [["[data-captain-only]", !asCoach], ["[data-coach-only]", asCoach]]) {
       for (const el of document.querySelectorAll(selector)) {
         el.hidden = !show;
@@ -385,7 +395,13 @@
       }
     }
   }
-  for (const radio of document.querySelectorAll('[name="registering_as"]')) radio.addEventListener("change", showRegistrant);
+  for (const radio of document.querySelectorAll('[name="registering_as"]')) {
+    radio.addEventListener("change", () => {
+      showRegistrant();
+      updateCoaches(true);
+      reconcileDuplicates();
+    });
+  }
   showRegistrant();
   function updateRegion(initial = false) {
     showQuestions();
@@ -393,6 +409,13 @@
     updateCoaches(initial);
     if (coachRule) {
       coachRule.textContent = chosen() ? `${region.selectedOptions[0].text}: ${chosen().coaches}` : defaultRule;
+    }
+    // Deadlines: only the chosen region's, or every region's until one is picked.
+    const regionRules = document.getElementById("region-rules");
+    regionRules.querySelector("summary").textContent = chosen()
+      ? `Deadlines and team rules for ${region.selectedOptions[0].text}` : "Deadlines and team rules by region";
+    for (const item of regionRules.querySelectorAll("[data-region]")) {
+      item.hidden = !!chosen() && item.dataset.region !== region.value;
     }
     reconcileDuplicates();
   }
