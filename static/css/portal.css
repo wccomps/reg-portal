@@ -70,3 +70,7 @@ body :is(.upload-links, .team-person-actions) button { width: auto; margin: 0; }
   .account-login { display: grid; grid-template-columns: 3fr 2fr; gap: 3rem; }
   .staff-jump { display: none; }
 }
+
+/* The CCDC logo under the home page's welcome: white in dark mode, near-black in light. */
+.ccdc-logo { margin: 0 0 var(--pico-block-spacing-vertical); }
+.ccdc-logo img { display: block; width: 100%; max-width: 26rem; height: auto; }
