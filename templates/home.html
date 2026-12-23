@@ -1,6 +1,13 @@
 {% extends "base.html" %}
 {% load static %}
 {% block content %}
+<figure class="ccdc-logo">
+  <picture>
+    <source srcset="{% static 'img/ccdc-logo-dark.webp' %}" media="(prefers-color-scheme: dark)">
+    <img src="{% static 'img/ccdc-logo-light.webp' %}" width="2000" height="847"
+         alt="National Collegiate Cyber Defense Competition (CCDC)">
+  </picture>
+</figure>
 <section class="welcome">
   <h1><span class="entered">{{ portal_name }}</span></h1>
   {% if intro %}<div class="intro prose">{{ intro }}</div>{% endif %}
@@ -17,13 +24,6 @@
     </div>
   {% endif %}
 </section>
-<figure class="ccdc-logo">
-  <picture>
-    <source srcset="{% static 'img/ccdc-logo-dark.webp' %}" media="(prefers-color-scheme: dark)">
-    <img src="{% static 'img/ccdc-logo-light.webp' %}" width="2000" height="847"
-         alt="National Collegiate Cyber Defense Competition (CCDC)">
-  </picture>
-</figure>
 {% if events %}
 <section>
   <div class="calendar-heading">
