@@ -44,15 +44,36 @@ def _send_password_setup(request, user):
     return False
 
 
+class RoleMappingForm(forms.ModelForm):
+    class Meta:
+        model = RoleMapping
+        fields = "__all__"
+
+    def clean(self):
+        cleaned = super().clean()
+        role, regions = cleaned.get("role"), cleaned.get("regions")
+        if role == RoleMapping.Role.ADMINISTRATOR and regions:
+            self.add_error("regions", "Administrators always cover every region. Leave this empty.")
+        elif role and role != RoleMapping.Role.ADMINISTRATOR and not regions:
+            self.add_error("regions", "Pick at least one region.")
+        return cleaned
+
+
 @admin.register(RoleMapping)
 class RoleMappingAdmin(ModelAdmin):
+    form = RoleMappingForm
     list_display = ["group_name", "role", "region_list", "note"]
     list_filter = ["role"]
     filter_horizontal = ["regions"]
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("regions")
+
     @admin.display(description="Regions")
     def region_list(self, obj):
-        return ", ".join(r.name for r in obj.regions.all()) or "All"
+        if obj.role == RoleMapping.Role.ADMINISTRATOR:
+            return "Every region"
+        return ", ".join(r.name for r in obj.regions.all()) or "None (grants nothing)"
 
 
 class UserForm(forms.ModelForm):

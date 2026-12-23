@@ -15,7 +15,10 @@ def group_choices():
     """[(group, "group — Role: regions")] for every group in the role mappings."""
     labels = {}
     for mapping in RoleMapping.objects.prefetch_related("regions").order_by("group_name"):
-        regions = ", ".join(r.name for r in mapping.regions.all()) or "all regions"
+        if mapping.role == RoleMapping.Role.ADMINISTRATOR:
+            regions = "every region"
+        else:
+            regions = ", ".join(r.name for r in mapping.regions.all()) or "no regions"
         labels.setdefault(mapping.group_name, []).append(f"{mapping.get_role_display()}: {regions}")
     return [(group, f"{group} — {'; '.join(roles)}") for group, roles in labels.items()]
 

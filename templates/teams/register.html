@@ -378,10 +378,19 @@
       const regions = questionRegions[key];
       if (!regions) continue;  // every region
       el.hidden = !regions.includes(Number(region.value));
-      for (const input of el.querySelectorAll("input, select, textarea")) input.disabled = el.hidden;
     }
     for (const box of document.querySelectorAll("[data-questions]")) {
       box.hidden = !box.querySelector(".question:not([hidden])");
+    }
+    syncDisabled();
+  }
+  // Anything hidden by role or region is switched off, so it's neither sent nor checked by the
+  // browser: a hidden required field would otherwise stop the form submitting, with no message.
+  function syncDisabled() {
+    for (const input of form.querySelectorAll(
+      ":is([data-captain-only], [data-coach-only], .question) :is(input, select, textarea)"
+    )) {
+      input.disabled = !!input.closest("[hidden]");
     }
   }
   // A coach registering: "you" is a coach, the captain is invited, captain questions wait for them.
@@ -391,9 +400,9 @@
     for (const [selector, show] of [["[data-captain-only]", !asCoach], ["[data-coach-only]", asCoach]]) {
       for (const el of document.querySelectorAll(selector)) {
         el.hidden = !show;
-        for (const input of el.querySelectorAll("input, select, textarea")) input.disabled = !show;
       }
     }
+    syncDisabled();
   }
   for (const radio of document.querySelectorAll('[name="registering_as"]')) {
     radio.addEventListener("change", () => {

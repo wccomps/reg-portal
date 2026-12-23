@@ -1058,7 +1058,9 @@ class StaffCreateTeamTests(TestCase):
         self.assertEqual(len(mail.outbox), 0)
 
     def test_viewer_cannot_add(self):
-        RoleMapping.objects.create(group_name="circus-viewers-x", role="viewer")
+        RoleMapping.objects.create(group_name="circus-viewers-x", role="viewer").regions.add(
+            Region.objects.get(code="western")
+        )
         self.client.force_login(staff_user("v@wccomps.org", "circus-viewers-x"))
         self.assertEqual(self.client.get(reverse("admin:teams_team_add")).status_code, 403)
 
@@ -2028,6 +2030,26 @@ class RegionOwnedAdminTests(TestCase):
         changelist = self.client.get(reverse("admin:core_customfield_changelist"))
         self.assertContains(changelist, "Bus")
         self.assertContains(changelist, 'name="form-0-order"')
+
+    def test_administrators_mapped_to_every_region_by_name_manage_every_region_items(self):
+        from core.models import CustomField
+
+        mapping = RoleMapping.objects.create(group_name="named-admins", role="administrator")
+        mapping.regions.set(Region.objects.all())
+        self.client.force_login(staff_user("named@wccomps.org", "named-admins"))
+        url = reverse("admin:core_customfield_change", args=[self.global_q.pk])
+        self.client.post(url, {"label": "Changed", "help_text": "", "applies_to": "team", "field_type": "text",
+                               "order": 0, "active": "on"})
+        self.assertEqual(CustomField.objects.get(pk=self.global_q.pk).label, "Changed")
+        delete = self.client.get(reverse("admin:core_customfield_delete", args=[self.global_q.pk]))
+        self.assertEqual(delete.context["perms_lacking"], set())
+
+    def test_any_administrator_manages_every_region_items(self):
+        from core.region_owned import manages_everything
+
+        mapping = RoleMapping.objects.create(group_name="west-admins", role="administrator")
+        mapping.regions.set([self.west])
+        self.assertTrue(manages_everything(staff_user("westadmin@wccomps.org", "west-admins")))
 
 
 class CoachRegistrationTests(TestCase):

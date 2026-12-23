@@ -4,7 +4,9 @@ Roles are derived on each request from the groups stored at the user's last
 SSO login and the current RoleMapping table, so editing a mapping takes effect
 immediately and removing someone from a group takes effect at next login.
 
-Each role resolves to a region scope: ALL_REGIONS, or a set of region IDs.
+Each role resolves to a region scope: ALL_REGIONS, or a set of region IDs. Administrators
+always cover every region; other roles cover only the regions their mapping picks, and a
+mapping with none picked grants nothing.
 """
 
 from django.conf import settings
@@ -59,7 +61,9 @@ def role_scopes(user):
     elif groups := _groups(user):
         mappings = RoleMapping.objects.filter(group_name__in=groups).prefetch_related("regions")
         for mapping in mappings:
-            region_ids = {r.id for r in mapping.regions.all()} or ALL_REGIONS
+            region_ids = mapping.scope()
+            if region_ids is not ALL_REGIONS and not region_ids:
+                continue  # no regions picked grants nothing
             for implied in IMPLIES[mapping.role]:
                 _merge(scopes, implied, region_ids)
 

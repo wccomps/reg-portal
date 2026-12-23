@@ -96,7 +96,8 @@ class User(AbstractBaseUser, PermissionsMixin):
 
 
 class RoleMapping(models.Model):
-    """Maps an IdP group to a portal role, optionally limited to some regions."""
+    """Maps an IdP group to a portal role. Administrators cover every region; the other roles
+    cover the regions picked, and nothing if none are."""
 
     class Role(models.TextChoices):
         ADMINISTRATOR = "administrator", "Administrator"
@@ -111,7 +112,8 @@ class RoleMapping(models.Model):
     regions = models.ManyToManyField(
         "core.Region",
         blank=True,
-        help_text="Leave empty for all regions.",
+        help_text="The regions this group works on. Administrators always cover every region, "
+        "so leave it empty for them; other roles need at least one.",
     )
     note = models.CharField(max_length=255, blank=True)
 
@@ -125,6 +127,12 @@ class RoleMapping(models.Model):
 
     def __str__(self):
         return f"{self.group_name} → {self.get_role_display()}"
+
+    def scope(self):
+        """None (every region) for administrators, otherwise the set of picked region IDs."""
+        if self.role == self.Role.ADMINISTRATOR:
+            return None
+        return {r.id for r in self.regions.all()}
 
 
 @receiver(pre_delete, sender="core.Region")
