@@ -15,7 +15,7 @@ from core.models import Region
 
 from .backends import LocalBackend, StaffOIDCBackend
 from .models import RoleMapping, User
-from .roles import ALL_REGIONS, Role, has_role, region_scope
+from .roles import ALL_REGIONS, Role, has_role, region_scope, role_scopes
 
 # Include the real OIDC routes regardless of whether the project's settings enable SSO.
 urlpatterns = [
@@ -154,19 +154,41 @@ class RoleScopeTests(TestCase):
         both = self.user("org-west", "org-east")
         self.assertEqual(region_scope(both, Role.ORGANIZER), {west.id, east.id})
 
-        global_too = self.user("org-west", "circus-organizers")
-        self.assertIs(region_scope(global_too, Role.ORGANIZER), ALL_REGIONS)
+        every_region = self.user("org-west", "circus-organizers")  # seeded with every region
+        self.assertEqual(region_scope(every_region, Role.ORGANIZER), set(Region.objects.values_list("pk", flat=True)))
+
+    def test_no_regions_grants_nothing_but_administrators_cover_every_region(self):
+        RoleMapping.objects.create(group_name="org-none", role="organizer")
+        self.assertEqual(role_scopes(self.user("org-none")), {})
+        admins = RoleMapping.objects.create(group_name="listed-admins", role=Role.ADMINISTRATOR)
+        admins.regions.add(Region.objects.get(code="western"))  # ignored: administrators are global
+        self.assertIs(region_scope(self.user("listed-admins"), Role.ADMINISTRATOR), ALL_REGIONS)
 
     def test_role_mapping_prevents_single_and_bulk_region_deletion(self):
         region = Region.objects.create(name="Temporary", code="temporary")
         other = Region.objects.create(name="Other temporary", code="other-temporary")
-        mapping = RoleMapping.objects.create(group_name="regional-admins", role=Role.ADMINISTRATOR)
+        mapping = RoleMapping.objects.create(group_name="regional-organizers", role=Role.ORGANIZER)
         mapping.regions.add(region)
         for delete in (region.delete, Region.objects.filter(pk__in=[region.pk, other.pk]).delete):
             with self.assertRaises(ProtectedError), transaction.atomic():
                 delete()
-        self.assertEqual(region_scope(self.user(mapping.group_name), Role.ADMINISTRATOR), {region.pk})
+        self.assertEqual(region_scope(self.user(mapping.group_name), Role.ORGANIZER), {region.pk})
         self.assertTrue(Region.objects.filter(pk=other.pk).exists())
+
+    def test_role_mapping_form_needs_regions_except_for_administrators(self):
+        from .admin import RoleMappingForm
+
+        west = Region.objects.get(code="western")
+        cases = (
+            ({"role": "organizer", "regions": []}, False),
+            ({"role": "organizer", "regions": [west.pk]}, True),
+            ({"role": "administrator", "regions": [west.pk]}, False),
+            ({"role": "administrator", "regions": []}, True),
+        )
+        for data, valid in cases:
+            with self.subTest(**data):
+                form = RoleMappingForm({"group_name": f"form-{data['role']}", "note": "", **data})
+                self.assertEqual(form.is_valid(), valid, form.errors)
 
     def test_grader_is_not_viewer(self):
         user = self.user("circus-graders")
@@ -388,7 +410,7 @@ class RegistrationLoginTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.region = Region.objects.get(code="western")
-        RoleMapping.objects.create(group_name="registration-viewers", role=Role.VIEWER)
+        RoleMapping.objects.create(group_name="registration-viewers", role=Role.VIEWER).regions.add(cls.region)
 
     def setUp(self):
         self.regional = reverse("teams:register_region", args=[self.region.registration_code])

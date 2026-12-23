@@ -394,6 +394,7 @@ class DocumentTests(DocumentCase):
 
     def test_staff_permission_loss_during_upload_refreshes_visible_slots(self):
         mapping = RoleMapping.objects.create(group_name="upload-staff", role=RoleMapping.Role.ORGANIZER)
+        mapping.regions.add(self.team.region)
         self.client.force_login(staff_user("organizer@wccomps.org", mapping.group_name))
         response = self.upload_during_change(
             lambda: RoleMapping.objects.filter(pk=mapping.pk).update(role=RoleMapping.Role.VIEWER),

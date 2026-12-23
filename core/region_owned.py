@@ -1,6 +1,6 @@
 """Admin behaviour for things that are for every region or only some (RegionScoped models).
 
-Registration questions and document types: administrators over every region manage the
+Registration questions and document types: administrators manage all of them, including the
 ones for every region; an organizer sees those read-only and manages ones whose regions are
 all theirs. An item shared with a region they don't run is read-only for them too, so one
 region can't change what another region's teams are asked.
@@ -8,11 +8,12 @@ region can't change what another region's teams are asked.
 
 from django.core.exceptions import PermissionDenied
 
-from accounts.roles import ALL_REGIONS, Role, region_scope
+from accounts.roles import ALL_REGIONS, Role, has_role, region_scope
 
 
 def manages_everything(user):
-    return region_scope(user, Role.ADMINISTRATOR) is ALL_REGIONS
+    """Administrators manage every question and document type, like the rest of the admin."""
+    return has_role(user, Role.ADMINISTRATOR)
 
 
 def own_regions(user):

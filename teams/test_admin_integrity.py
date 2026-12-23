@@ -70,22 +70,17 @@ class AdminIntegrityTests(TestCase):
         member.delete()
         self.assertContains(self.post_roster(rows), "The roster changed. Reload the team")
 
-    def test_delete_requires_administrator_in_each_region(self):
+    def test_an_administrator_mappings_regions_dont_limit_deleting(self):
         mapping = RoleMapping.objects.create(group_name="west-admin", role="administrator")
-        mapping.regions.add(self.team.region)
-        self.client.force_login(staff_user("west@example.org", "west-admin", "circus-viewers"))
+        mapping.regions.add(self.team.region)  # ignored: administrators cover every region
+        self.client.force_login(staff_user("west@example.org", "west-admin"))
         east = Team.objects.create(
             team_id="east", season=self.team.season, state=self.team.state,
             region=Region.objects.get(code="eastern"), school_name="East",
         )
-        delete = reverse("admin:teams_team_delete", args=[east.pk])
-        self.assertEqual(self.client.post(delete, {"post": "yes"}).status_code, 403)
         selection = {"action": "delete_selected", "post": "yes", "_selected_action": [self.team.pk, east.pk]}
-        self.assertEqual(self.client.post(self.changelist, selection).status_code, 403)
-        self.assertTrue(Team.objects.filter(pk=self.team.pk).exists())
-        selection["_selected_action"] = [self.team.pk]
         self.assertRedirects(self.client.post(self.changelist, selection), self.changelist)
-        self.assertEqual(set(Team.objects.values_list("pk", flat=True)), {east.pk})
+        self.assertFalse(Team.objects.filter(pk__in=[self.team.pk, east.pk]).exists())
 
     def test_bulk_delete_keeps_the_selection_frozen_after_waiting_for_lock(self):
         newcomer = Team.objects.create(
