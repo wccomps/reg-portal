@@ -22,8 +22,14 @@ from .models import Document, DocumentRequirement, DocumentType, PendingFileDele
 from .tests import PrivateMediaMixin
 
 
+
+def ask(*, schedule, doc_type, **fields):
+    """Request a document type in a schedule. Every-region types are already requested there."""
+    requirement, _ = DocumentRequirement.objects.update_or_create(schedule=schedule, doc_type=doc_type, defaults=fields)
+    return requirement
+
 def requirement_for_template(name):
-    return DocumentRequirement.objects.create(
+    return ask(
         schedule=RegionSchedule.objects.get(season=Season.current(), region__code="western"),
         doc_type=DocumentType.objects.create(name="Release"),
         template=name,
@@ -351,10 +357,15 @@ class FileCleanupMigrationTests(TransactionTestCase):
         PendingTemplateDeletion.objects.create(requirement_id=1, name="shared.pdf")
         executor = MigrationExecutor(connection)
         previous = [("documents", "0004_pending_file_deletion")]
+        current = executor.loader.graph.leaf_nodes()
 
-        with self.assertRaisesMessage(IrreversibleError, "while template deletions are queued"):
-            executor.migrate(previous)
-        self.assertTrue(PendingTemplateDeletion.objects.filter(pk=1).exists())
+        try:
+            with self.assertRaisesMessage(IrreversibleError, "while template deletions are queued"):
+                executor.migrate(previous)
+            self.assertTrue(PendingTemplateDeletion.objects.filter(pk=1).exists())
+        finally:
+            # Later migrations reverse before this one refuses; put them back.
+            MigrationExecutor(connection).migrate(current)
 
     def test_reversal_refuses_to_drop_queued_paths(self):
         name = "documents/season/team/document.pdf"

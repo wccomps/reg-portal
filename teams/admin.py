@@ -173,7 +173,9 @@ class MemberInline(StackedInline):
         return obj.is_verified
 
     def _questions(self, request, obj):
-        return custom_fields.person_questions(hide_sensitive=hide_sensitive(request, obj))
+        # obj is the team; on the add page any region's questions may apply.
+        region = obj.region_id if obj is not None else custom_fields.ALL_REGIONS
+        return custom_fields.person_questions(region=region, hide_sensitive=hide_sensitive(request, obj))
 
     def get_fieldsets(self, request, obj=None):
         # Member details on one line, answers on the line below, so the
@@ -272,9 +274,10 @@ class TeamAdmin(ModelAdmin):
 
     def _export_questions(self, request, teams, person=False):
         hide = any(hide_sensitive(request, team) for team in teams)
+        regions = {team.region_id for team in teams}
         if person:
-            return custom_fields.person_questions(hide_sensitive=hide)
-        return custom_fields.team_questions(hide_sensitive=hide)
+            return custom_fields.person_questions(region=regions, hide_sensitive=hide)
+        return custom_fields.team_questions(region=regions, hide_sensitive=hide)
 
     # Bulk changes ------------------------------------------------------------------
 
@@ -511,7 +514,8 @@ class TeamAdmin(ModelAdmin):
     # Registration questions ----------------------------------------------------
 
     def _questions(self, request, obj):
-        return custom_fields.team_questions(hide_sensitive=hide_sensitive(request, obj))
+        region = obj.region_id if obj is not None else custom_fields.ALL_REGIONS
+        return custom_fields.team_questions(region=region, hide_sensitive=hide_sensitive(request, obj))
 
     def get_fieldsets(self, request, obj=None):
         fieldsets = list(super().get_fieldsets(request, obj))

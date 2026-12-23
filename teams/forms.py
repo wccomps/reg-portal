@@ -59,7 +59,8 @@ class RegistrationForm(forms.Form):
         widget=forms.HiddenInput,
     )
 
-    def __init__(self, *args, season=None, user=None, open_regions=None, login_url, **kwargs):
+    def __init__(self, *args, season=None, user=None, open_regions=None, login_url,
+                 question_region=custom_fields.ALL_REGIONS, **kwargs):
         super().__init__(*args, **kwargs)
         self.season = season
         self.user = user
@@ -83,8 +84,8 @@ class RegistrationForm(forms.Form):
             for name in ("captain_email", "password", "password_confirm"):
                 del self.fields[name]
             self.fields["captain_name"].initial = user.full_name
-        self.team_questions = custom_fields.team_questions()
-        self.captain_questions = custom_fields.person_questions("captain")
+        self.team_questions = custom_fields.team_questions(region=question_region)
+        self.captain_questions = custom_fields.person_questions("captain", region=question_region)
         self.team_question_names = custom_fields.add_fields(self, self.team_questions, required=True)
         self.captain_question_names = custom_fields.add_fields(
             self, self.captain_questions, prefix="captain_", required=True
@@ -194,7 +195,9 @@ class MemberForm(_PersonRowForm):
             self.fields["email"].required = True
         # Registration questions for this person. Required ones are enforced in
         # clean(), so blank optional rows on the register page stay valid.
-        self.questions = custom_fields.person_questions("member") if questions is None else questions
+        if questions is None:
+            raise TypeError("Pass the questions for the team's region.")
+        self.questions = questions
         self.answers = answers or {}
         self.question_names = custom_fields.add_fields(self, self.questions, self.answers)
 
@@ -278,13 +281,13 @@ class AcceptInviteForm(forms.Form):
         label="Confirm password", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"})
     )
 
-    def __init__(self, *args, needs_password=True, answers=None, kind="coach", **kwargs):
+    def __init__(self, *args, region, needs_password=True, answers=None, kind="coach", **kwargs):
         super().__init__(*args, **kwargs)
         self.needs_password = needs_password
         if not needs_password:
             del self.fields["password"]
             del self.fields["password_confirm"]
-        self.questions = custom_fields.person_questions(kind)
+        self.questions = custom_fields.person_questions(kind, region=region)
         self.answers = answers or {}
         custom_fields.add_fields(self, self.questions, self.answers, required=True)
 
@@ -304,7 +307,7 @@ class TeamDetailsForm(forms.Form):
     def __init__(self, *args, team, **kwargs):
         super().__init__(*args, **kwargs)
         self.team = team
-        self.questions = custom_fields.team_questions()
+        self.questions = custom_fields.team_questions(region=team.region_id)
         custom_fields.add_fields(self, self.questions, team.answers, required=True)
 
     @property

@@ -30,6 +30,12 @@ from .models import Document, DocumentRequirement, DocumentType, PendingFileDele
 PDF = b"%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 
 
+
+def ask(*, schedule, doc_type, **fields):
+    """Request a document type in a schedule. Every-region types are already requested there."""
+    requirement, _ = DocumentRequirement.objects.update_or_create(schedule=schedule, doc_type=doc_type, defaults=fields)
+    return requirement
+
 def pdf(name="resume.pdf", content=PDF):
     return SimpleUploadedFile(name, content, content_type="application/pdf")
 
@@ -175,8 +181,8 @@ class DocumentCase(PrivateMediaMixin, TestCase):
         self.ana = self.team.members.get(email="ana@example.edu")
         self.resume = DocumentType.objects.create(name="Resume")
         self.release = DocumentType.objects.create(name="Media release", viewers_can_see=True)
-        self.resume_req = DocumentRequirement.objects.create(schedule=self.west_schedule, doc_type=self.resume)
-        self.release_req = DocumentRequirement.objects.create(schedule=self.west_schedule, doc_type=self.release)
+        self.resume_req = ask(schedule=self.west_schedule, doc_type=self.resume)
+        self.release_req = ask(schedule=self.west_schedule, doc_type=self.release)
         self.client.force_login(self.team.captain.user)
         self.url = reverse("documents:team", args=[self.team.team_id])
 
@@ -239,7 +245,7 @@ class DocumentTests(DocumentCase):
 
     def test_invalid_target_cannot_fall_back_to_a_team_document(self):
         team_type = DocumentType.objects.create(name="Team form", applies_to=DocumentType.AppliesTo.TEAM)
-        requirement = DocumentRequirement.objects.create(schedule=self.west_schedule, doc_type=team_type)
+        requirement = ask(schedule=self.west_schedule, doc_type=team_type)
         response = self.client.post(self.url, {"requirement": requirement.pk, "member": "invalid", "file": pdf()})
         self.assertContains(response, "Choose a document from this checklist")
         self.assertNotContains(response, "Upload not saved: Team form")
@@ -248,7 +254,7 @@ class DocumentTests(DocumentCase):
     def test_slot_anchors_survive_document_type_reordering(self):
         DocumentType.objects.update(order=1)
         team_type = DocumentType.objects.create(name="Team form", applies_to=DocumentType.AppliesTo.TEAM)
-        requirement = DocumentRequirement.objects.create(schedule=self.west_schedule, doc_type=team_type)
+        requirement = ask(schedule=self.west_schedule, doc_type=team_type)
         anchors = (
             f"document-{requirement.pk}-team",
             f"document-{self.resume_req.pk}-{self.team.captain.pk}",
@@ -431,8 +437,8 @@ class DocumentTests(DocumentCase):
 
     def test_database_rejects_second_current_document_in_each_slot(self):
         team_type = DocumentType.objects.create(name="Team form", applies_to=DocumentType.AppliesTo.TEAM)
-        team_req = DocumentRequirement.objects.create(schedule=self.west_schedule, doc_type=team_type)
-        own_form = DocumentRequirement.objects.create(
+        team_req = ask(schedule=self.west_schedule, doc_type=team_type)
+        own_form = ask(
             schedule=set_schedule(self.season, Region.objects.get(code="nationals")), doc_type=self.resume)
         own_form.template.save("form.pdf", pdf(), save=True)
         for requirement, member in [(self.resume_req, self.ana), (team_req, None)]:
@@ -547,7 +553,7 @@ class DocumentTests(DocumentCase):
 
     def test_team_and_coach_rejections_only_link_while_the_slot_exists(self):
         team_type = DocumentType.objects.create(name="Team form", applies_to=DocumentType.AppliesTo.TEAM)
-        requirement = DocumentRequirement.objects.create(schedule=self.west_schedule, doc_type=team_type)
+        requirement = ask(schedule=self.west_schedule, doc_type=team_type)
         self.resume.ask_coach = True
         self.resume.save(update_fields=["ask_coach"])
         coach = self.team.coach
@@ -702,7 +708,7 @@ class ConcurrentUploadTests(PrivateMediaMixin, TransactionTestCase):
 
         team = team_services.register_team(Season.current(), registration())
         member = team.captain
-        requirement = DocumentRequirement.objects.create(
+        requirement = ask(
             schedule=set_schedule(team.season, team.region), doc_type=DocumentType.objects.create(name="Resume"))
         save = TeamMember.save
 
@@ -723,7 +729,7 @@ class ConcurrentUploadTests(PrivateMediaMixin, TransactionTestCase):
     def test_privacy_erasure_during_hash_rejects_stale_membership(self):
         team = team_services.register_team(Season.current(), registration(
             members=(("Ana Ruiz", "ana@example.edu", None, {}),)))
-        requirement = DocumentRequirement.objects.create(
+        requirement = ask(
             schedule=set_schedule(team.season, team.region), doc_type=DocumentType.objects.create(name="Resume"))
 
         def erase(email):
@@ -753,7 +759,7 @@ class ConcurrentUploadTests(PrivateMediaMixin, TransactionTestCase):
         other = team_services.register_team(team.season, registration(
             school_name="Another School", captain_email="another@example.edu", coach_email="coach2@example.edu",
         ))
-        requirement = DocumentRequirement.objects.create(
+        requirement = ask(
             schedule=set_schedule(team.season, team.region), doc_type=DocumentType.objects.create(name="Resume"))
         requirement.template.save("form.pdf", pdf(), save=True)
         original = services.store(team, requirement, team.captain, pdf("original.pdf"))
@@ -806,7 +812,7 @@ class ConcurrentUploadTests(PrivateMediaMixin, TransactionTestCase):
 
     def test_first_team_upload_serializes_a_competing_upload(self):
         team = team_services.register_team(Season.current(), registration())
-        requirement = DocumentRequirement.objects.create(
+        requirement = ask(
             schedule=set_schedule(team.season, team.region),
             doc_type=DocumentType.objects.create(name="Team form", applies_to=DocumentType.AppliesTo.TEAM))
         team_locked = Future()
@@ -851,7 +857,7 @@ class RegionDocumentTests(DocumentCase):
         self.admin = staff_user("admin@wccomps.org", "circus-admins")
 
     def own_form(self, schedule, doc_type, **fields):
-        requirement = DocumentRequirement.objects.create(schedule=schedule, doc_type=doc_type, **fields)
+        requirement = ask(schedule=schedule, doc_type=doc_type, **fields)
         requirement.template.save("form.pdf", pdf(), save=True)
         return requirement
 
@@ -863,11 +869,11 @@ class RegionDocumentTests(DocumentCase):
     def test_a_team_owes_its_regions_documents(self):
         self.assertEqual({r.pk for r in services.requirements_for(self.team)},
                          {self.resume_req.pk, self.release_req.pk})
-        DocumentRequirement.objects.create(schedule=self.national_schedule, doc_type=self.resume)
+        ask(schedule=self.national_schedule, doc_type=self.resume)
         self.assertEqual(len(services.requirements_for(self.team)), 2)  # not Nationals' until it moves there
 
     def test_one_upload_counts_for_every_region_without_its_own_form(self):
-        national_resume = DocumentRequirement.objects.create(schedule=self.national_schedule, doc_type=self.resume)
+        national_resume = ask(schedule=self.national_schedule, doc_type=self.resume)
         self.upload(self.resume, self.ana)
         self.move_to_nationals()
         done = {s.requirement.pk for s in services.slots(self.team) if s.member == self.ana and s.done}
@@ -921,7 +927,7 @@ class RegionDocumentTests(DocumentCase):
         regional.regions.add(west())
         CompetitionEntry.objects.create(competition=regional, team=self.team)
         self.move_to_nationals()
-        national_resume = DocumentRequirement.objects.create(schedule=self.national_schedule, doc_type=self.resume)
+        national_resume = ask(schedule=self.national_schedule, doc_type=self.resume)
 
         self.client.force_login(west_organizer())
         page = self.client.get(self.url)
@@ -937,7 +943,7 @@ class RegionDocumentTests(DocumentCase):
 
     def test_own_due_date_is_separate_from_the_roster_deadline(self):
         set_schedule(self.season, west(), roster_deadline=timezone.now() - timedelta(hours=1))
-        later = DocumentRequirement.objects.create(schedule=self.west_schedule, doc_type=DocumentType.objects.create(
+        later = ask(schedule=self.west_schedule, doc_type=DocumentType.objects.create(
             name="Photo consent"), due_by_registration=False, due_at=timezone.now() + timedelta(days=3))
         self.upload(self.release, self.ana)  # due by registration close: closed
         self.assertFalse(Document.objects.filter(doc_type=self.release).exists())
@@ -975,7 +981,7 @@ class RegionDocumentTests(DocumentCase):
     def test_checklist_counts_only_registration_documents(self):
         self.resume_req.required = False
         self.resume_req.save()
-        DocumentRequirement.objects.create(schedule=self.west_schedule, doc_type=DocumentType.objects.create(
+        ask(schedule=self.west_schedule, doc_type=DocumentType.objects.create(
             name="Photo consent"), due_by_registration=False, due_at=timezone.now() + timedelta(days=30))
         for member in self.team.roster:
             self.upload(self.release, member)
@@ -1178,7 +1184,7 @@ class BlankFormFileTests(DocumentCase):
         import os
 
         self.resume_req.template.save("form.pdf", pdf(), save=True)
-        copy = DocumentRequirement.objects.create(schedule=set_schedule(self.season, Region.objects.get(
+        copy = ask(schedule=set_schedule(self.season, Region.objects.get(
             code="nationals")), doc_type=self.resume, template=self.resume_req.template.name)
         path = self.resume_req.template.path
         with self.captureOnCommitCallbacks(execute=True):
@@ -1187,6 +1193,7 @@ class BlankFormFileTests(DocumentCase):
         with self.captureOnCommitCallbacks(execute=True):  # files go once the deletion commits
             copy.delete()
         self.assertFalse(os.path.exists(path))
+        DocumentRequirement.objects.filter(doc_type=self.resume).delete()
         self.resume.delete()  # a type with no requests left can go
 
 
@@ -1198,3 +1205,102 @@ class TeamPageDocumentsCardTests(DocumentCase):
         self.assertContains(page, "missing or rejected")
         self.assertContains(page, "waiting for review")
         self.assertContains(page, reverse("admin:documents_document_change", args=[Document.objects.get().pk]))
+
+
+class EveryRegionDocumentTests(DocumentCase):
+    """Document types for every region are requested in every region; a region's own only where it asks."""
+
+    def schedules(self):
+        return RegionSchedule.objects.filter(season=self.season)
+
+    def test_every_region_type_is_requested_in_every_schedule(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            waiver = DocumentType.objects.create(name="Waiver")
+        self.assertEqual(DocumentRequirement.objects.filter(doc_type=waiver).count(), self.schedules().count())
+        with self.captureOnCommitCallbacks(execute=True):  # as the admin saves: the type, its regions, commit
+            west_form = DocumentType.objects.create(name="West travel form")
+            west_form.regions.set([west()])
+        self.assertFalse(DocumentRequirement.objects.filter(doc_type=west_form).exists())
+        with self.captureOnCommitCallbacks(execute=True):  # made for every region later
+            west_form.regions.clear()
+        self.assertEqual(DocumentRequirement.objects.filter(doc_type=west_form).count(), self.schedules().count())
+        west_form.regions.set([west()])
+        later = Season.objects.create(name="Later season", code="S99")  # creates its regions' schedules
+        schedule = RegionSchedule.objects.get(season=later, region=west())
+        self.assertEqual(set(schedule.document_requirements.values_list("doc_type__name", flat=True)),
+                         {"Resume", "Media release", "Waiver"})
+        past = Season.objects.create(name="Past season", code="S20")
+        with self.captureOnCommitCallbacks(execute=True):
+            DocumentType.objects.create(name="New this season")  # not added to a past season's schedules
+        self.assertFalse(DocumentRequirement.objects.filter(
+            schedule__season=past, doc_type__name="New this season").exists())
+
+    def test_a_region_asks_only_for_every_region_types_or_its_own(self):
+        other = Region.objects.exclude(code__in=["western", "nationals"]).first()
+        theirs = DocumentType.objects.create(name="Their form")
+        theirs.regions.set([other])
+        with self.assertRaises(ValidationError):
+            DocumentRequirement(schedule=self.west_schedule, doc_type=theirs).full_clean()
+        ours = DocumentType.objects.create(name="Our form")
+        ours.regions.set([west(), other])  # shared by both
+        DocumentRequirement(schedule=self.west_schedule, doc_type=ours).full_clean()
+
+    def test_schedule_page_cant_remove_every_region_requests(self):
+        from django.contrib import admin as django_admin
+        from django.test import RequestFactory
+
+        from .admin import DocumentRequirementInline
+
+        ours = DocumentType.objects.create(name="Our form")
+        ours.regions.set([west()])
+        own_req = ask(schedule=self.west_schedule, doc_type=ours)
+        request = RequestFactory().post("/")
+        request.user = staff_user("admin@wccomps.org", "circus-admins")
+        FormSet = DocumentRequirementInline(RegionSchedule, django_admin.site).get_formset(request, self.west_schedule)
+        rows = list(self.west_schedule.document_requirements.order_by("pk"))
+
+        def data(delete):
+            fields = {"document_requirements-TOTAL_FORMS": str(len(rows)),
+                      "document_requirements-INITIAL_FORMS": str(len(rows))}
+            for i, row in enumerate(rows):
+                fields.update({f"document_requirements-{i}-id": row.pk,
+                               f"document_requirements-{i}-schedule": self.west_schedule.pk,
+                               f"document_requirements-{i}-doc_type": row.doc_type_id,
+                               f"document_requirements-{i}-required": "on",
+                               f"document_requirements-{i}-due_by_registration": "on"})
+                if row.pk == delete.pk:
+                    fields[f"document_requirements-{i}-DELETE"] = "on"
+            return fields
+
+        formset = FormSet(data(self.resume_req), instance=self.west_schedule, prefix="document_requirements")
+        self.assertFalse(formset.is_valid())
+        self.assertIn("asked for in every region", str(formset.non_form_errors()))
+        formset = FormSet(data(own_req), instance=self.west_schedule, prefix="document_requirements")
+        self.assertTrue(formset.is_valid(), formset.errors)
+        choices = set(formset.forms[0].fields["doc_type"].queryset.values_list("name", flat=True))
+        self.assertIn("Our form", choices)
+
+    def test_season_wide_blank_form_unless_the_region_has_its_own(self):
+        self.release.template.save("release.pdf", pdf(), save=True)
+        page = self.client.get(self.url)
+        url = reverse("documents:template", args=[self.release_req.pk])
+        self.assertContains(page, "Download the blank form (PDF)")
+        self.assertContains(page, url)
+        self.assertIn("Media release (blank).pdf", self.client.get(url)["Content-Disposition"])
+        self.release_req.template.save("west.pdf", pdf(), save=True)
+        self.assertContains(self.client.get(self.url), "Download Western's blank form (PDF)")
+        self.assertIn("Western - Media release (blank).pdf", self.client.get(url)["Content-Disposition"])
+
+    def test_regions_cant_change_out_from_under_a_schedule_that_asks(self):
+        from .admin import DocumentTypeForm
+
+        other = Region.objects.exclude(code__in=["western", "nationals"]).first()
+        ours = DocumentType.objects.create(name="Our form")
+        ours.regions.set([west()])
+        ask(schedule=self.west_schedule, doc_type=ours)
+        data = {"name": "Our form", "instructions": "", "applies_to": ours.applies_to, "max_size_mb": 10,
+                "order": 0, "active": "on"}
+        form = DocumentTypeForm({**data, "regions": [other.pk]}, instance=ours)
+        self.assertFalse(form.is_valid())
+        self.assertIn("Western still ask", str(form.errors["regions"]))
+        self.assertTrue(DocumentTypeForm({**data, "regions": [west().pk, other.pk]}, instance=ours).is_valid())

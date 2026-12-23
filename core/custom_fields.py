@@ -9,6 +9,8 @@ from decimal import Decimal
 
 from django import forms
 
+from accounts.roles import ALL_REGIONS  # noqa: F401  every region's questions, e.g. for exports
+
 from .models import CustomField
 
 PREFIX = "cf_"
@@ -17,14 +19,25 @@ Type = CustomField.Type
 YES_NO = {"": "—", "yes": "Yes", "no": "No"}
 
 
-def questions(applies_to, *, kind=None, hide_sensitive=False):
-    """Active questions for a team, or for a person of `kind` (coach/captain/member)."""
-    qs = CustomField.objects.filter(active=True, applies_to=applies_to)
+def questions(applies_to, *, region, kind=None, hide_sensitive=False):
+    """Active questions for a team in `region`, or for a person of `kind` (coach/captain/member).
+
+    Questions without a region are asked everywhere; a region's own only of its teams."""
+    qs = CustomField.objects.for_region(region).filter(active=True, applies_to=applies_to)
     if applies_to == CustomField.AppliesTo.PERSON and kind == "coach":
         qs = qs.filter(ask_coach=True)
     if hide_sensitive:
         qs = qs.exclude(sensitive=True)
     return list(qs)
+
+
+def question_regions():
+    """{key: [region ids]} for the active questions only some regions ask."""
+    regions = {}
+    for key, region in CustomField.regions.through.objects.filter(customfield__active=True).values_list(
+            "customfield__key", "region_id"):
+        regions.setdefault(key, []).append(region)
+    return {key: sorted(ids) for key, ids in regions.items()}
 
 
 def team_questions(**kwargs):
@@ -163,8 +176,8 @@ def format_answer(question, answers):
 
 def missing_for_team(team, *, team_qs=None, person_qs=None):
     """Labels of required questions the team hasn't answered, e.g. 'Dietary (Ana Ruiz)'."""
-    team_qs = team_questions() if team_qs is None else team_qs
-    person_qs = person_questions() if person_qs is None else person_qs
+    team_qs = team_questions(region=team.region_id) if team_qs is None else team_qs
+    person_qs = person_questions(region=team.region_id) if person_qs is None else person_qs
     missing = [q.label for q in team_qs if q.required and not is_answered(team.answers, q.key)]
     for member in team.members.all():
         for q in person_qs:

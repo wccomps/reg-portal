@@ -71,6 +71,15 @@ ROLE_PERMISSIONS = {
         "documents.add_documentrequirement",
         "documents.change_documentrequirement",
         "documents.delete_documentrequirement",
+        # Every-region ones read-only; their regions' own to manage (see core.region_owned).
+        "documents.view_documenttype",
+        "documents.add_documenttype",
+        "documents.change_documenttype",
+        "documents.delete_documenttype",
+        "core.view_customfield",
+        "core.add_customfield",
+        "core.change_customfield",
+        "core.delete_customfield",
     },
     Role.VIEWER: {"teams.view_team", "teams.view_teammember", "documents.view_document"},
 }

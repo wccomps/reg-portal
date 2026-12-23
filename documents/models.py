@@ -18,6 +18,8 @@ from django.core.files.storage import FileSystemStorage
 from django.db import connections, models, transaction
 from django.utils.functional import LazyObject
 
+from core.models import RegionScoped
+
 
 class PrivateStorage(LazyObject):
     """Local disk outside the web root. Files are only served by documents.views."""
@@ -145,13 +147,18 @@ def template_path(instance, filename):
     return f"templates/{uuid.uuid4().hex}.pdf"
 
 
-class DocumentType(models.Model):
+class DocumentType(RegionScoped):
     class AppliesTo(models.TextChoices):
         PERSON = "person", "Each person"
         TEAM = "team", "Once per team"
 
     name = models.CharField(max_length=100, help_text="e.g. Resume, Media release.")
     instructions = models.TextField(blank=True, help_text="Shown with every competition's request for it.")
+    template = models.FileField(
+        "Blank form", storage=get_private_storage, upload_to=template_path, blank=True,
+        help_text="A form for teams to download, fill in and upload (PDF), e.g. the media release. "
+        "A region's own blank form replaces it for that region's teams.",
+    )
     applies_to = models.CharField(max_length=10, choices=AppliesTo.choices, default=AppliesTo.PERSON)
     ask_coach = models.BooleanField(
         default=False, help_text="Person documents are for every student; tick to ask the coach too."
@@ -174,6 +181,8 @@ class DocumentType(models.Model):
     def clean(self):
         if self.applies_to == self.AppliesTo.TEAM and self.ask_coach:
             raise ValidationError({"ask_coach": "Only applies to person documents."})
+        if self.template and not self.template.name.lower().endswith(".pdf"):
+            raise ValidationError({"template": "Upload the blank form as a PDF."})
 
     def applies_to_member(self, member):
         if self.applies_to != self.AppliesTo.PERSON:
@@ -226,6 +235,8 @@ class DocumentRequirement(models.Model):
         return self.schedule.region
 
     def clean(self):
+        if self.doc_type_id and self.schedule_id and not self.doc_type.applies_in(self.schedule.region_id):
+            raise ValidationError({"doc_type": "That document type isn't for this region."})
         if self.due_by_registration and self.due_at:
             raise ValidationError({"due_at": "Untick \"Due by registration close\" to set a date."})
         if self.template and not self.template.name.lower().endswith(".pdf"):
@@ -234,6 +245,11 @@ class DocumentRequirement(models.Model):
     @property
     def has_own_form(self):
         return bool(self.template)
+
+    @property
+    def blank_form(self):
+        """What teams download: the region's own form, otherwise the document type's."""
+        return self.template or self.doc_type.template
 
     def due_for(self, team=None):
         if self.due_by_registration:

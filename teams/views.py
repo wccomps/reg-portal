@@ -120,8 +120,14 @@ def register(request, code=None):
     # A region's registration link (/register/<code>/) picks the region in advance.
     initial = {"region": r.pk for r, _ in open_regions if code and r.registration_code == code}
     data = request.POST if request.method == "POST" else None
+    # Questions: everyone's, plus the chosen region's own. Before a region is picked the
+    # page carries every region's, and shows only the chosen region's.
+    open_ids = {str(r.pk): r.pk for r, _ in open_regions}
+    picked = (data or {}).get("region") or str(initial.get("region", ""))
+    question_region = open_ids.get(picked, custom_fields.ALL_REGIONS)
     form = RegistrationForm(
-        data, season=season, user=user, open_regions=open_regions, initial=initial, login_url=login_url
+        data, season=season, user=user, open_regions=open_regions, initial=initial, login_url=login_url,
+        question_region=question_region,
     )
     if data is not None and "another_team_shown" in data:
         form.fields["another_team"].widget = django_forms.CheckboxInput()
@@ -129,7 +135,7 @@ def register(request, code=None):
         data,
         prefix="members",
         form_kwargs={
-            "questions": custom_fields.person_questions("member"),
+            "questions": custom_fields.person_questions("member", region=question_region),
             "show_alternate": any(r.max_alternates for r in all_rules),
             "show_graduate": any(r.max_graduates is not None for r in all_rules),
         },
@@ -201,6 +207,8 @@ def register(request, code=None):
             "registration_available": True,
             "registration_login_url": login_url,
             "region_limits": region_limits,
+            # {question key: [region ids]} for questions only some regions ask.
+            "question_regions": custom_fields.question_regions(),
             "season": season,
             "open_regions": open_regions,
         },
@@ -290,6 +298,7 @@ def invite(request, token):
         initial={"full_name": coach.full_name},
         answers=coach.answers,
         kind="member" if is_captain else "coach",
+        region=team.region_id,
     )
     if request.method == "POST":
         action = request.POST.get("action")
@@ -337,7 +346,7 @@ def dashboard(request):
     wanted = request.GET.get("team", "").upper()
     team = next((t for t in teams if t.team_id == wanted), teams[0])
     team = load_team(team.team_id)
-    team_qs = custom_fields.team_questions()
+    team_qs = custom_fields.team_questions(region=team.region_id)
     attach_answers(team)
     slots = document_services.slots(team)
     checklist = services.checklist(team)
@@ -381,7 +390,7 @@ def roster_context(request, team):
 
 def attach_answers(team, *, hide_sensitive=False):
     """Give each member `answer_rows` for the roster table."""
-    person_qs = custom_fields.person_questions(hide_sensitive=hide_sensitive)
+    person_qs = custom_fields.person_questions(region=team.region_id, hide_sensitive=hide_sensitive)
     for member in team.members.all():
         member.answer_rows = custom_fields.answer_rows(
             [q for q in person_qs if custom_fields.applies_to_member(q, member)], member.answers
@@ -447,7 +456,10 @@ def _roster_team(request, team_id):
 @login_required
 def member_add(request, team_id):
     team = _roster_team(request, team_id)
-    form = RequiredMemberForm(request.POST or None, **flag_kwargs(team))
+    form = RequiredMemberForm(
+        request.POST or None, questions=custom_fields.person_questions("member", region=team.region_id),
+        **flag_kwargs(team),
+    )
     if request.method == "POST" and form.is_valid():
         try:
             services.add_member(
@@ -490,7 +502,7 @@ def member_edit(request, team_id, member_id):
     form = RequiredMemberForm(
         request.POST or None,
         initial=initial,
-        questions=custom_fields.person_questions(member.kind),
+        questions=custom_fields.person_questions(member.kind, region=team.region_id),
         answers=member.answers,
         **flag_kwargs(team, member),
     )
@@ -625,7 +637,10 @@ def join(request, code):
     roster_open = services.roster_status(team)[0]
     rules = team_rules_mod.team_rules(team)
     full = len(team.roster) >= rules.max_students
-    form = RequiredMemberForm(request.POST or None, **flag_kwargs(team))
+    form = RequiredMemberForm(
+        request.POST or None, questions=custom_fields.person_questions("member", region=team.region_id),
+        **flag_kwargs(team),
+    )
     if request.method == "POST" and roster_open and not full and form.is_valid():
         try:
             member = services.add_member(team, via_join_link=True, answers=form.collected_answers, **form.details)
