@@ -295,8 +295,9 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
         TeamMember.objects.create(team=team, kind=TeamMember.Kind.COACH, full_name=name, email=email)
         for name, email in coaches
     ]
+    students = []
     for name, email, role, *rest in reg.members:
-        TeamMember.objects.create(
+        students.append(TeamMember.objects.create(
             team=team,
             kind=TeamMember.Kind.MEMBER,
             full_name=name.strip(),
@@ -305,7 +306,7 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
             answers=rest[0] if rest else {},
             is_alternate=bool(rest[1]) if len(rest) > 1 else False,
             is_graduate=bool(rest[2]) if len(rest) > 2 else False,
-        )
+        ))
 
     if staff is not None:
         log_event("team.created", f"Team created by organizer {staff.email}.", team=team, actor=staff)
@@ -313,6 +314,8 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
             send_captain_invite(captain, actor=staff)
             for coach in coach_members:
                 send_coach_invite(coach, actor=staff)
+            for student in students:
+                send_verification(student, actor=staff)
         return team
 
     log_event(
@@ -325,6 +328,8 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
         send_verification(captain, actor=user)
     for coach in coach_members:
         send_coach_invite(coach, actor=user)
+    for student in students:
+        send_verification(student, actor=user)
     return team
 
 
@@ -741,6 +746,7 @@ def add_member(team, *, full_name, email, presentation_role=None, answers=None,
     log_event("roster.added", f"Added {member.full_name} ({email}).", team=team, actor=actor)
     if via_join_link:
         log_event("roster.joined", f"{member.full_name} joined using the team's join link.", team=team)
+    send_verification(member, actor=actor)
     return member
 
 
@@ -786,12 +792,19 @@ def update_member(member, *, full_name, email, presentation_role=None, answers=N
         changed = changed_labels(member.answers, answers, custom_fields.person_questions())
         changes.append("answered " + ", ".join(changed) if changed else "answers")
         member.answers = answers
+    new_address = member.email != email
     member.full_name, member.email, member.presentation_role = (
         full_name.strip(),
         email,
         presentation_role,
     )
+    if new_address:
+        # Verification was for the old address; the new one has to be confirmed.
+        member.email_verified_at = None
+        member.invited_at = None
     member.save()
+    if new_address:
+        send_verification(member, actor=actor)
     if changes:
         log_event(
             "roster.updated",
@@ -907,6 +920,72 @@ def change_coach(team, *, full_name, email, old=None, actor=None):
     )
     send_coach_invite(coach, actor=actor)
     return coach
+
+
+@transaction.atomic
+def change_captain(team, *, actor, member=None, full_name="", email="", keep_old=True):
+    """Staff replace the captain with someone on the roster (`member`) or a new person.
+
+    The current captain stays on the roster as a team member, or leaves the team. A new
+    captain without an account gets the captain invitation to set one up."""
+    _lock_team(team, actor)
+    if actor is not None and not can_manage_team(actor, team):
+        raise PermissionDenied
+    old = team.members.filter(kind=TeamMember.Kind.CAPTAIN).first()
+    rules = team_rules_mod.team_rules(team)
+    if member is not None:
+        member = team.members.filter(pk=member.pk, kind=TeamMember.Kind.MEMBER).first()
+        if member is None:
+            raise TeamRuleError("That person is no longer a team member on the roster.")
+        if not keep_old and old is not None:
+            check_roster(rules, roster_flags(team, exclude=old.pk))
+    else:
+        email = email.strip().lower()
+        _check_new_email(team, email)
+        extra = [(False, False)] if (keep_old and old is not None) else []
+        check_roster(rules, roster_flags(team, exclude=None if keep_old else getattr(old, "pk", None), extra=extra))
+
+    if old is not None:
+        if keep_old:
+            old.kind = TeamMember.Kind.MEMBER
+            old.save(update_fields=["kind"])
+        else:
+            old.delete()
+    if member is not None:
+        member.kind = TeamMember.Kind.CAPTAIN
+        fields = ["kind"]
+        if member.user_id is None and member.email_verified_at is not None:
+            # A captain's verification is setting up their account, so they accept the invitation.
+            member.email_verified_at = None
+            fields.append("email_verified_at")
+        member.save(update_fields=fields)
+        captain = member
+    else:
+        try:
+            captain = TeamMember.objects.create(
+                team=team, kind=TeamMember.Kind.CAPTAIN, full_name=full_name.strip(), email=email,
+            )
+        except IntegrityError as exc:
+            raise TeamRuleError("Could not change the captain. Please try again.") from exc
+    team.ready_notified_at = None
+    team.save(update_fields=["ready_notified_at"])
+    if old is None:
+        outcome = ""
+    elif keep_old:
+        outcome = f" {old.email} stays on the roster as a team member."
+    else:
+        outcome = f" {old.email} was removed from the team."
+    log_event(
+        "captain.changed",
+        f"Captain changed from {old.email if old else '—'} to {captain.email}.{outcome}",
+        team=team, actor=actor, kept_old=bool(old and keep_old), promoted=member is not None,
+    )
+    if captain.user_id is None:
+        send_captain_invite(captain, actor=actor)
+    elif not captain.is_verified:
+        send_verification(captain, actor=actor)
+    notify_if_ready(team)
+    return captain
 
 
 # Join links ----------------------------------------------------------------------

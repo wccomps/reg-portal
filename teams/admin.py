@@ -840,6 +840,7 @@ class TeamAdmin(ModelAdmin):
             ),
             path("<int:team_pk>/join-link/", view(self.join_link_view), name="teams_team_join_link"),
             path("<int:team_pk>/coach/", view(self.coach_view), name="teams_team_coach"),
+            path("<int:team_pk>/captain/", view(self.captain_view), name="teams_team_captain"),
             path(
                 "<int:team_pk>/coach/<int:member_pk>/remove/",
                 view(self.coach_remove_view),
@@ -997,6 +998,29 @@ class TeamAdmin(ModelAdmin):
                 return redirect("admin:teams_team_change", team.pk)
         title = f"{'Change' if old else 'Add'} coach: {team.school_name}"
         return self._admin_page(request, "admin/teams/team/coach.html", title, team=team, form=form, old=old)
+
+    def captain_view(self, request, team_pk):
+        """Replace the captain with a team member or a new person."""
+        team = self._managed_team(request, team_pk)
+        old = team.captain
+        form = CaptainForm(request.POST or None, team=team, has_captain=old is not None)
+        if request.method == "POST" and form.is_valid():
+            data = form.cleaned_data
+            try:
+                captain = services.change_captain(
+                    team, actor=request.user, member=data["member"], full_name=data["full_name"],
+                    email=data["email"], keep_old=data["old_captain"] != "remove",
+                )
+            except TeamRuleError as exc:
+                form.add_error(None, str(exc))
+            else:
+                invited = " An invitation to set up their account was requested." if captain.user_id is None else ""
+                messages.success(request, f"{captain.full_name} is now the captain.{invited}")
+                return redirect("admin:teams_team_change", team.pk)
+        return self._admin_page(
+            request, "admin/teams/team/captain.html", f"Change captain: {team.school_name}",
+            team=team, form=form, old=old,
+        )
 
     def coach_remove_view(self, request, team_pk, member_pk):
         if request.method != "POST":
@@ -1209,6 +1233,41 @@ class ImportForm(CsvUploadForm):
         initial=True,
         widget=UnfoldBooleanSwitchWidget,
     )
+
+
+class CaptainForm(forms.Form):
+    member = forms.ModelChoiceField(
+        label="New captain", queryset=TeamMember.objects.none(), required=False,
+        empty_label="Someone new (enter their name and email)", widget=UnfoldAdminSelectWidget,
+        help_text="Pick a team member on the roster, or leave this and enter a new person.",
+    )
+    full_name = forms.CharField(label="New captain's name", required=False, widget=UnfoldAdminTextInputWidget)
+    email = forms.EmailField(
+        label="New captain's email", required=False, max_length=TEAM_MEMBER_EMAIL_MAX_LENGTH,
+        widget=UnfoldAdminEmailInputWidget,
+    )
+    old_captain = forms.ChoiceField(
+        label="Current captain",
+        choices=[("keep", "Keep them on the roster as a team member"), ("remove", "Remove them from the team")],
+        initial="keep", widget=UnfoldAdminRadioSelectWidget,
+    )
+
+    def __init__(self, *args, team, has_captain=True, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["member"].queryset = team.members.filter(kind=TeamMember.Kind.MEMBER).order_by("full_name")
+        self.fields["member"].label_from_instance = lambda m: f"{m.full_name} ({m.email})"
+        if not has_captain:
+            del self.fields["old_captain"]
+
+    def clean(self):
+        data = super().clean()
+        data.setdefault("old_captain", "keep")
+        if data.get("member"):
+            if data.get("full_name") or data.get("email"):
+                raise forms.ValidationError("Pick a team member or enter a new person, not both.")
+        elif not (data.get("full_name", "").strip() and data.get("email")):
+            raise forms.ValidationError("Pick a team member, or enter the new captain's name and email.")
+        return data
 
 
 class CoachForm(forms.Form):
