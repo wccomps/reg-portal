@@ -43,6 +43,7 @@
     {% include "_field.html" with field=form.region %}
     {{ form.state_regions|json_script:"state-regions" }}
     {{ region_limits|json_script:"region-limits" }}
+    {{ question_regions|json_script:"question-regions" }}
     <details>
       <summary>Deadlines and team rules by region</summary>
       <ul>{% for region, rules in open_regions %}
@@ -51,9 +52,9 @@
     </details>
   </article>
   {% if form.team_question_fields %}
-  <article>
+  <article data-questions>
     <h2>Team details</h2>
-    {% for field in form.team_question_fields %}{% include "_field.html" %}{% endfor %}
+    {% for field in form.team_question_fields %}{% include "teams/_question.html" %}{% endfor %}
   </article>
   {% endif %}
   <article>
@@ -69,7 +70,7 @@
       <p><small>Registering as {{ user.email }}.</small></p>
     {% endif %}
     {% if form.captain_is_graduate %}{% include "_field.html" with field=form.captain_is_graduate %}{% endif %}
-    {% for field in form.captain_question_fields %}{% include "_field.html" %}{% endfor %}
+    {% for field in form.captain_question_fields %}{% include "teams/_question.html" %}{% endfor %}
   </article>
   {{ coaches.management_form }}
   {{ members.management_form }}
@@ -317,6 +318,7 @@
     add.onclick = () => {
       const row = append();
       update(children.length - 1);
+      showQuestions();
       row.querySelector("input").focus();
     };
     container.onclick = event => {
@@ -349,7 +351,23 @@
 
   const updateMembers = rows("members", "Team member", {{ members.max_num }});
   const updateCoaches = rows("coaches", "Coach", {{ coaches.max_num }});
+  // Questions limited to some regions show only once one of those is picked; hidden ones
+  // aren't sent. The server decides what's asked either way: this only tidies the page.
+  const questionRegions = JSON.parse(document.getElementById("question-regions").textContent);
+  function showQuestions() {
+    for (const el of document.querySelectorAll(".question")) {
+      const key = (el.querySelector("[name]")?.name.match(/cf_(.+)$/) || [])[1];
+      const regions = questionRegions[key];
+      if (!regions) continue;  // every region
+      el.hidden = !regions.includes(Number(region.value));
+      for (const input of el.querySelectorAll("input, select, textarea")) input.disabled = el.hidden;
+    }
+    for (const box of document.querySelectorAll("[data-questions]")) {
+      box.hidden = !box.querySelector(".question:not([hidden])");
+    }
+  }
   function updateRegion(initial = false) {
+    showQuestions();
     updateMembers();
     updateCoaches(initial);
     if (coachRule) {

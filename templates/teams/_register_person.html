@@ -15,5 +15,5 @@
     {% if row.is_graduate %}<div>{% include "_field.html" with field=row.is_graduate %}</div>{% endif %}
   </div>
   {% endif %}
-  {% for field in row.question_fields %}{% include "_field.html" %}{% endfor %}
+  {% for field in row.question_fields %}{% include "teams/_question.html" %}{% endfor %}
 </section>

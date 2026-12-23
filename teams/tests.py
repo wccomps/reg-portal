@@ -1878,6 +1878,158 @@ class StaffVerifyTests(TestCase):
             services.staff_verify(student, actor=None)  # already verified
 
 
+class RegionQuestionTests(TestCase):
+    """A region's own questions are asked only of its teams; questions without one, everywhere."""
+
+    form_data = CustomFieldTests.form_data
+
+    def setUp(self):
+        from core.models import CustomField
+
+        cache.clear()
+        self.west = Region.objects.get(code="western")
+        self.other = Region.objects.exclude(code__in=["western", "nationals"]).first()
+        CustomField.objects.create(label="Needs a hotel", key="hotel", applies_to="team", field_type="yes_no")
+        self.west_q = CustomField.objects.create(
+            label="West shirt size", key="west_shirt", applies_to="team", required=True)
+        self.west_q.regions.set([self.west])
+        self.other_q = CustomField.objects.create(
+            label="Other region bus", key="other_bus", applies_to="team", required=True)
+        self.other_q.regions.set([self.other])
+
+    def test_register_page_maps_questions_to_regions(self):
+        response = self.client.get(reverse("teams:register"))
+        self.assertEqual(response.context["question_regions"],
+                         {"west_shirt": [self.west.pk], "other_bus": [self.other.pk]})
+        self.assertContains(response, 'id="question-regions"')
+        self.assertContains(response, 'id="id_cf_hotel"')
+
+    def test_a_question_shared_by_several_regions(self):
+        from core import custom_fields
+
+        third = Region.objects.exclude(pk__in=[self.west.pk, self.other.pk]).exclude(code="nationals").first()
+        self.other_q.regions.add(self.west)
+        for region, expected in ((self.west, True), (self.other, True), (third, False)):
+            keys = {q.key for q in custom_fields.team_questions(region=region.pk)}
+            self.assertEqual("other_bus" in keys, expected, region)
+        self.assertEqual(len(custom_fields.team_questions(region=self.west.pk)), 3)  # no duplicates
+        self.assertEqual(custom_fields.question_regions()["other_bus"], sorted([self.west.pk, self.other.pk]))
+
+    def test_registration_asks_only_the_chosen_regions(self):
+        response = self.client.post(reverse("teams:register"), self.form_data(cf_hotel="", cf_west_shirt=""))
+        self.assertEqual(response.status_code, 200)  # West's required question is missing
+        self.assertIn("cf_west_shirt", response.context["form"].errors)
+        self.assertNotIn("cf_other_bus", response.context["form"].fields)
+        response = self.client.post(reverse("teams:register"), self.form_data(cf_west_shirt="L"))
+        self.assertEqual(response.status_code, 302)
+        team = Team.objects.get(school_name="Riverside College")
+        self.assertEqual(team.answers.get("west_shirt"), "L")
+        self.assertNotIn("other_bus", team.answers)
+
+    def test_tampered_page_cant_answer_or_skip_by_region(self):
+        # Answers for another region's question are ignored, not stored.
+        self.client.post(reverse("teams:register"), self.form_data(cf_west_shirt="L", cf_other_bus="yes"))
+        team = Team.objects.get(school_name="Riverside College")
+        self.assertNotIn("other_bus", team.answers)
+        # A region that isn't open fails validation, and asks every region's required questions meanwhile.
+        response = self.client.post(reverse("teams:register"), self.form_data(
+            school_name="Hill College", captain_email="hill@example.edu", region="999999"))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("region", response.context["form"].errors)
+        self.assertIn("cf_other_bus", response.context["form"].errors)
+        self.assertFalse(Team.objects.filter(school_name="Hill College").exists())
+
+    def test_team_forms_checklist_and_exports_follow_the_region(self):
+        from core import custom_fields
+        from teams.forms import TeamDetailsForm
+
+        team = services.register_team(Season.current(), registration())  # Western
+        fields = TeamDetailsForm(team=team).fields
+        self.assertIn("cf_west_shirt", fields)
+        self.assertNotIn("cf_other_bus", fields)
+        missing = custom_fields.missing_for_team(team)
+        self.assertEqual(missing, ["West shirt size"])
+        keys = {q.key for q in custom_fields.team_questions(region={self.west.pk, self.other.pk})}
+        self.assertEqual(keys, {"hotel", "west_shirt", "other_bus"})
+
+
+class RegionOwnedAdminTests(TestCase):
+    """Organizers see every-region questions and document types read-only and manage their own region's."""
+
+    def setUp(self):
+        from core.models import CustomField
+        from documents.models import DocumentType
+
+        self.west = Region.objects.get(code="western")
+        self.other = Region.objects.exclude(code__in=["western", "nationals"]).first()
+        self.organizer = west_organizer()
+        self.global_q = CustomField.objects.create(label="Hotel", key="hotel", applies_to="team")
+        self.other_q = CustomField.objects.create(label="Bus", key="bus", applies_to="team")
+        self.other_q.regions.set([self.other])
+        self.global_type = DocumentType.objects.create(name="Waiver")
+        self.client.force_login(self.organizer)
+
+    def test_every_region_items_are_read_only(self):
+        from core.models import CustomField
+
+        changelist = self.client.get(reverse("admin:core_customfield_changelist"))
+        self.assertContains(changelist, "Hotel")
+        self.assertNotContains(changelist, "Bus")  # another region's own
+        self.assertNotContains(changelist, 'name="form-0-order"')  # no inline editing in a mixed list
+        url = reverse("admin:core_customfield_change", args=[self.global_q.pk])
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.client.post(url, {"label": "Changed", "help_text": "", "applies_to": "team", "field_type": "text",
+                               "order": 0, "active": "on"})
+        self.assertEqual(CustomField.objects.get(pk=self.global_q.pk).label, "Hotel")
+        self.assertEqual(self.client.get(reverse("admin:documents_documenttype_change", args=[self.global_type.pk]))
+                         .status_code, 200)
+
+    def test_organizer_adds_a_question_for_their_region_only(self):
+        from core.models import CustomField
+
+        data = {"label": "Shirt size", "key": "shirt", "help_text": "", "applies_to": "team",
+                "field_type": "text", "choices": "", "order": 0, "active": "on"}
+        self.client.post(reverse("admin:core_customfield_add"), {**data, "regions": [self.west.pk, self.other.pk]})
+        self.assertFalse(CustomField.objects.filter(key="shirt").exists())  # Pacific Rim isn't theirs
+        self.client.post(reverse("admin:core_customfield_add"), {**data, "regions": [self.west.pk]})
+        self.assertEqual(list(CustomField.objects.get(key="shirt").regions.all()), [self.west])
+        self.client.post(reverse("admin:core_customfield_add"), {**data, "key": "shirt2"})
+        self.assertFalse(CustomField.objects.filter(key="shirt2").exists())  # every-region ones are for admins
+
+    def test_a_question_shared_with_another_region_is_read_only(self):
+        from core.models import CustomField
+
+        self.other_q.regions.add(self.west)
+        changelist = self.client.get(reverse("admin:core_customfield_changelist"))
+        self.assertContains(changelist, "Bus")  # shared with West, so listed
+        url = reverse("admin:core_customfield_change", args=[self.other_q.pk])
+        self.client.post(url, {"label": "Changed", "help_text": "", "applies_to": "team", "field_type": "text",
+                               "order": 0, "active": "on", "regions": [self.west.pk]})
+        self.assertEqual(CustomField.objects.get(pk=self.other_q.pk).label, "Bus")
+        self.assertEqual(self.other_q.region_ids, {self.west.pk, self.other.pk})
+
+    def test_organizer_for_every_region_still_cant_change_every_region_items(self):
+        from core.region_owned import own_regions
+        from accounts.roles import ALL_REGIONS
+
+        mapping = RoleMapping.objects.create(group_name="all-org", role="organizer")
+        user = staff_user("all@wccomps.org", "all-org")
+        self.assertIsNot(own_regions(user), ALL_REGIONS)
+        self.client.force_login(user)
+        url = reverse("admin:core_customfield_change", args=[self.global_q.pk])
+        self.client.post(url, {"label": "Changed", "help_text": "", "applies_to": "team", "field_type": "text",
+                               "order": 0, "active": "on"})
+        self.global_q.refresh_from_db()
+        self.assertEqual(self.global_q.label, "Hotel")
+        self.assertTrue(mapping.pk)
+
+    def test_administrators_manage_every_region_items(self):
+        self.client.force_login(staff_user("admin@wccomps.org", "circus-admins"))
+        changelist = self.client.get(reverse("admin:core_customfield_changelist"))
+        self.assertContains(changelist, "Bus")
+        self.assertContains(changelist, 'name="form-0-order"')
+
+
 class StudentVerificationEmailTests(TestCase):
     """Every way a student lands on a roster emails them a verification link."""
 

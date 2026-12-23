@@ -170,9 +170,11 @@ def download(request, pk):
 def template_download(request, pk):
     """Blank forms (e.g. an unsigned media release) aren't sensitive."""
     requirement = get_object_or_404(DocumentRequirement.objects.select_related("doc_type", "schedule__region"), pk=pk)
-    if not requirement.template:
-        raise Http404
-    return pdf_response(requirement.template, f"{requirement.schedule.region} - {requirement.doc_type} (blank).pdf")
+    if requirement.template:
+        return pdf_response(requirement.template, f"{requirement.schedule.region} - {requirement.doc_type} (blank).pdf")
+    if requirement.doc_type.template:
+        return pdf_response(requirement.doc_type.template, f"{requirement.doc_type} (blank).pdf")
+    raise Http404
 
 
 # Students, through their upload link ------------------------------------------------------

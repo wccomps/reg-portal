@@ -129,6 +129,57 @@ class Region(models.Model):
         return parse_codes(self.states)
 
 
+class RegionScopedQuerySet(models.QuerySet):
+    """For things that are for every region (no regions picked) or only for some."""
+
+    def global_only(self):
+        return self.filter(regions__isnull=True)
+
+    def for_region(self, region):
+        """Those for every region, plus those for `region`: a Region, an id, several, or
+        ALL_REGIONS (None) for everything."""
+        if region is None:
+            return self.all()
+        if isinstance(region, (list, tuple, set, frozenset)):
+            ids = {getattr(r, "pk", r) for r in region}
+        else:
+            ids = {getattr(region, "pk", region)}
+        matching = self.model.regions.through.objects.filter(region_id__in=ids)
+        field = f"{self.model._meta.model_name}_id"
+        return self.filter(Q(regions__isnull=True) | Q(pk__in=matching.values(field))).distinct()
+
+
+class RegionScoped(models.Model):
+    """Shared by registration questions and document types: blank regions means every region."""
+
+    regions = models.ManyToManyField(
+        Region, blank=True, related_name="+",
+        help_text="Blank: every region. Otherwise only these regions' teams.",
+    )
+
+    objects = RegionScopedQuerySet.as_manager()
+
+    class Meta:
+        abstract = True
+
+    @property
+    def region_ids(self):
+        return {r.pk for r in self.regions.all()}
+
+    @property
+    def is_global(self):
+        return self.pk is None or not self.region_ids
+
+    def applies_in(self, region):
+        ids = self.region_ids
+        return not ids or getattr(region, "pk", region) in ids
+
+    @property
+    def regions_label(self):
+        names = [r.name for r in self.regions.all()]
+        return ", ".join(sorted(names)) if names else "Every region"
+
+
 class TeamState(models.Model):
     """One state in the configurable team lifecycle."""
 
@@ -392,7 +443,7 @@ key_validator = RegexValidator(
 )
 
 
-class CustomField(models.Model):
+class CustomField(RegionScoped):
     """An extra question on the registration forms, e.g. dietary restrictions.
 
     Answers live in a JSON `answers` dict on Team or TeamMember, keyed by `key`,

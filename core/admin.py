@@ -18,6 +18,7 @@ from teams.models import TeamMember
 
 from .csv_specs import EventCsv, RegionCsv, RegionScheduleCsv
 from .csv_tools import CsvAdminMixin
+from .region_owned import RegionOwnedAdminMixin
 from .models import (
     AuditEvent,
     CustomField,
@@ -198,13 +199,16 @@ class PresentationRoleAdmin(ModelAdmin):
 
 
 @admin.register(CustomField)
-class CustomFieldAdmin(ModelAdmin):
-    list_display = ["label", "key", "applies_to", "field_type", "required", "sensitive", "active", "order"]
+class CustomFieldAdmin(RegionOwnedAdminMixin, ModelAdmin):
+    """Questions for every region (administrators) and each region's own (its organizers)."""
+
+    list_display = ["label", "asked_in", "key", "applies_to", "field_type", "required", "sensitive", "active",
+                    "order"]
     list_editable = ["required", "active", "order"]
-    list_filter = ["applies_to", "active"]
+    list_filter = ["applies_to", "active", "regions"]
     search_fields = ["label", "key"]
     fieldsets = [
-        (None, {"fields": ["label", "key", "help_text"]}),
+        (None, {"fields": ["label", "key", "help_text", "regions"]}),
         ("Answer", {"fields": ["field_type", "choices"]}),
         ("Who answers", {"fields": ["applies_to", "ask_coach", "required"]}),
         ("Visibility", {"fields": ["sensitive", "active", "order"]}),
@@ -212,6 +216,10 @@ class CustomFieldAdmin(ModelAdmin):
 
     class Media:
         js = ["admin/js/question_choices.js"]  # Choices only for Pick one / Pick any
+
+    @display(description="Asked in")
+    def asked_in(self, obj):
+        return self.region_label(obj)
 
     def get_readonly_fields(self, request, obj=None):
         # Answers are stored under the key, so it's fixed once created.

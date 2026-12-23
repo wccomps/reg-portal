@@ -22,6 +22,8 @@
       {% if slot.requirement.instructions %}<p class="prose">{{ slot.requirement.instructions|linebreaksbr }}</p>{% endif %}
       {% if slot.requirement.template %}
       <p><a href="{% url 'documents:template' slot.requirement.pk %}">Download {{ slot.region }}'s blank form (PDF)</a></p>
+      {% elif slot.doc_type.template %}
+      <p><a href="{% url 'documents:template' slot.requirement.pk %}">Download the blank form (PDF)</a></p>
       {% endif %}
       {% with d=slot.document status=slot.status %}
       <div class="upload-record">

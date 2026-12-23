@@ -789,7 +789,7 @@ def update_member(member, *, full_name, email, presentation_role=None, answers=N
         member.is_alternate, member.is_graduate = is_alternate, is_graduate
     if answers is not None and answers != member.answers:
         # Labels only: answers may be sensitive and the timeline is visible to Viewers.
-        changed = changed_labels(member.answers, answers, custom_fields.person_questions())
+        changed = changed_labels(member.answers, answers, custom_fields.person_questions(region=custom_fields.ALL_REGIONS))
         changes.append("answered " + ", ".join(changed) if changed else "answers")
         member.answers = answers
     new_address = member.email != email
@@ -824,7 +824,7 @@ def update_team_answers(team, answers, *, actor=None):
     _lock_team(team, actor)
     if answers == team.answers:
         return
-    changed = changed_labels(team.answers, answers, custom_fields.team_questions())
+    changed = changed_labels(team.answers, answers, custom_fields.team_questions(region=custom_fields.ALL_REGIONS))
     team.answers = answers
     team.save(update_fields=["answers", "updated_at"])
     log_event(
@@ -1027,7 +1027,7 @@ def checklist(team):
         label = "Coach email verification" if len(coaches) == 1 else f"Coach emails verified ({verified} of {len(coaches)})"
         items.append(("invite", label, verified == len(coaches)))
     items.append(("roster", f"Competitors: {count} (minimum {rules.min_members})", count >= rules.min_members))
-    if CustomField.objects.filter(active=True, required=True).exists():
+    if CustomField.objects.for_region(team.region_id).filter(active=True, required=True).exists():
         missing = custom_fields.missing_for_team(team)
         label = "Registration questions"
         if missing:

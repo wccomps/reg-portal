@@ -3,6 +3,9 @@ import zipfile
 
 from django import forms
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
+from django.db.models import Q
+from django.forms.models import BaseInlineFormSet
 from django.http import FileResponse
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
@@ -18,15 +21,44 @@ from unfold.widgets import (
 )
 
 from accounts.roles import ALL_REGIONS, Role, region_scope
+from core.region_owned import RegionOwnedAdminMixin
 
 from . import services
 from .models import Document, DocumentRequirement, DocumentType
+
+
+class DocumentRequirementFormSet(BaseInlineFormSet):
+    """Every-region document types can't be removed; a region asks only for those or its own."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        allowed = DocumentType.objects.for_region(getattr(self.instance, "region_id", None) or set())
+        for form in self.forms + [self.empty_form]:
+            field = form.fields.get("doc_type")
+            if field is not None:
+                field.queryset = allowed
+            if form.instance.pk and form.instance.doc_type.is_global:
+                if field is not None:
+                    field.disabled = True
+                    field.help_text = "Asked for in every region, so it can't be removed."
+
+    def clean(self):
+        super().clean()
+        for form in self.forms:
+            if not form.instance.pk or not self.can_delete or not self._should_delete_form(form):
+                continue
+            if form.instance.doc_type.is_global:
+                raise ValidationError(
+                    f"{form.instance.doc_type} is asked for in every region, so it can't be removed. "
+                    "You can change its due date, form and instructions."
+                )
 
 
 class DocumentRequirementInline(StackedInline):
     """On a region schedule: the documents that region's teams provide this season."""
 
     model = DocumentRequirement
+    formset = DocumentRequirementFormSet
     extra = 0
     fields = ["doc_type", ("required", "due_by_registration", "due_at"), "template", "instructions"]
     verbose_name_plural = "Documents requested"
@@ -84,23 +116,53 @@ def reminder_page(model_admin, request, *, title, items, teams, back_url, intro,
     })
 
 
-@admin.register(DocumentType)
-class DocumentTypeAdmin(ModelAdmin):
-    """The kinds of document. Each region asks for the ones it needs on its region schedule
-    (Documents requested), with its own due date and blank form."""
+class DocumentTypeForm(forms.ModelForm):
+    """Regions can change, but not out from under a schedule that still asks for the type."""
 
-    list_display = ["name", "applies_to", "asked_by", "viewers_can_see", "max_size_mb", "active", "order"]
+    class Meta:
+        model = DocumentType
+        fields = "__all__"
+
+    def clean_regions(self):
+        regions = self.cleaned_data.get("regions")
+        if not self.instance.pk or not regions:
+            return regions  # new, or now for every region (requested everywhere)
+        picked = {r.pk for r in regions}
+        asking = (DocumentRequirement.objects.filter(doc_type=self.instance)
+                  .exclude(schedule__region_id__in=picked)
+                  .values_list("schedule__region__name", flat=True).distinct())
+        if asking:
+            raise ValidationError(
+                f"{', '.join(sorted(asking))} still ask for it on their schedule. "
+                "Remove it there first, or keep those regions.")
+        return regions
+
+
+@admin.register(DocumentType)
+class DocumentTypeAdmin(RegionOwnedAdminMixin, ModelAdmin):
+    """The kinds of document. Those for every region are requested in every region's schedule;
+    a region's own only where its organizers ask for them. Each request has its own due date and
+    may have the region's own blank form."""
+
+    list_display = ["name", "applies_to", "asked_by", "blank_form", "viewers_can_see", "max_size_mb", "active",
+                    "order"]
     list_editable = ["active", "order"]
+    list_filter = ["regions", "active"]
     fieldsets = [
-        (None, {"fields": ["name", "instructions"]}),
+        (None, {"fields": ["name", "regions", "instructions", "template"]}),
         ("Who uploads", {"fields": ["applies_to", "ask_coach", "include_alternates"]}),
         ("Limits and visibility", {"fields": ["max_size_mb", "viewers_can_see", "active", "order"]}),
     ]
 
+    form = DocumentTypeForm
+
     @display(description="Asked for by")
     def asked_by(self, obj):
-        names = sorted({r.schedule.region.name for r in obj.requirements.select_related("schedule__region")})
-        return ", ".join(names) or "No region yet"
+        return self.region_label(obj)
+
+    @display(description="Blank form", boolean=True)
+    def blank_form(self, obj):
+        return bool(obj.template)
 
 
 STATUS_LABELS = {"Submitted": "info", "Accepted": "success", "Needs a new upload": "danger"}

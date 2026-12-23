@@ -73,6 +73,31 @@ class Slot:
         return "missing" if self.requirement.required else "optional"
 
 
+def request_global_types(*, schedule=None, doc_type=None):
+    """Document types for every region are requested in every region's schedule.
+
+    Creates the missing requests (due by registration close, required) in the given schedule,
+    or in the current and open seasons' schedules. Regions keep their own due dates, forms and
+    instructions for them but can't remove them."""
+    from core.models import RegionSchedule
+
+    types = DocumentType.objects.global_only().filter(active=True)
+    if doc_type is not None:
+        types = types.filter(pk=doc_type.pk)
+    if schedule is not None:
+        schedules = RegionSchedule.objects.filter(pk=schedule.pk)
+    else:
+        # Not past seasons, whose teams would suddenly owe a new document.
+        schedules = RegionSchedule.objects.filter(Q(season__is_current=True) | Q(season__registration_open=True))
+    have = set(DocumentRequirement.objects.filter(schedule__in=schedules, doc_type__in=types)
+               .values_list("schedule_id", "doc_type_id"))
+    missing = [DocumentRequirement(schedule_id=s, doc_type_id=t)
+               for s in schedules.values_list("pk", flat=True) for t in types.values_list("pk", flat=True)
+               if (s, t) not in have]
+    DocumentRequirement.objects.bulk_create(missing, ignore_conflicts=True)
+    return len(missing)
+
+
 def _requirements_for(team, *, member=None):
     left = Document.objects.filter(team=team, requirement__isnull=False)
     if member is not None:
