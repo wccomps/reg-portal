@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # CCDC / CIRCUS registration portal: Django served by gunicorn, static files by whitenoise.
 
-ARG PYTHON_VERSION=3.14
+ARG PYTHON_VERSION=3.15
 
 FROM python:${PYTHON_VERSION}-slim AS build
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 PIP_NO_CACHE_DIR=1

@@ -403,6 +403,29 @@ class LocalStaffTests(TestCase):
         self.assertIn("/password/reset/", out.getvalue())
         self.assertEqual(User.objects.get(email="cmd@wccomps.org").staff_groups, ["circus-org-west"])
 
+    def test_ensureadmin_command(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        def run(**env):
+            out = StringIO()
+            with patch.dict("os.environ", env, clear=False):
+                call_command("ensureadmin", stdout=out)
+            return out.getvalue()
+
+        first = "first-break-glass-password"
+        self.assertIn("skipping", run(ADMIN_EMAIL="", ADMIN_PASSWORD=first))
+        self.assertIn("Created admin", run(ADMIN_EMAIL=" Root@WCComps.org ", ADMIN_PASSWORD=first))
+        admin = User.objects.get(email="root@wccomps.org")
+        self.assertTrue(admin.is_superuser and admin.check_password(first))
+        self.assertIn("up to date", run(ADMIN_EMAIL="root@wccomps.org", ADMIN_PASSWORD=first))
+        User.objects.filter(pk=admin.pk).update(is_active=False)
+        self.assertIn("Reset admin", run(ADMIN_EMAIL="root@wccomps.org", ADMIN_PASSWORD="second-break-glass-password"))
+        admin.refresh_from_db()
+        self.assertTrue(admin.is_active and admin.check_password("second-break-glass-password"))
+        self.assertEqual(User.objects.filter(email__iexact="root@wccomps.org").count(), 1)
+
 
 class RegistrationLoginTests(TestCase):
     PASSWORD = "correct-horse-battery-staple"

@@ -49,7 +49,7 @@ logo = img/logo-512.png
 ## Local development
 
 ```bash
-python3.14 -m venv .venv
+python3.15 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 cp .env.example .env            # DJANGO_DEBUG=1, console email
 .venv/bin/python manage.py migrate

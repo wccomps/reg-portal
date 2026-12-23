@@ -72,29 +72,7 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
-    command:
-      - manage.py
-      - shell
-      - -c
-      - |
-          import os
-          from accounts.models import User
-          email = os.environ.get("ADMIN_EMAIL", "").strip().lower()
-          password = os.environ.get("ADMIN_PASSWORD", "")
-          if not email or not password:
-              print("ADMIN_EMAIL or ADMIN_PASSWORD not set; skipping the break-glass admin")
-          else:
-              user = User.objects.filter(email__iexact=email).first()
-              if user is None:
-                  User.objects.create_superuser(email, password)
-                  print(f"Created admin {email}")
-              elif not (user.check_password(password) and user.is_superuser and user.is_staff and user.is_active):
-                  user.set_password(password)
-                  user.is_superuser = user.is_staff = user.is_active = True
-                  user.save()
-                  print(f"Reset admin {email} to the stored password")
-              else:
-                  print(f"Admin {email} is up to date")
+    command: ["manage.py", "ensureadmin"]
 
 volumes:
   db-data:
