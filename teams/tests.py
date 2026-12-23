@@ -2030,6 +2030,70 @@ class RegionOwnedAdminTests(TestCase):
         self.assertContains(changelist, 'name="form-0-order"')
 
 
+class CoachRegistrationTests(TestCase):
+    """A coach can register the team; the captain is then emailed an invitation."""
+
+    def data(self, **overrides):
+        data = {
+            "school_name": "Lincoln University", "school_city": "Portland", "school_state": "OR",
+            "region": Region.objects.get(code="western").id, "registering_as": "coach",
+            "captain_name": "Dr. Sam Park", "captain_email": "sam@example.edu",
+            "password": PASSWORD, "password_confirm": PASSWORD,
+            "invite_captain_name": "Casey", "invite_captain_email": "casey@example.edu",
+            "coaches-TOTAL_FORMS": "1", "coaches-INITIAL_FORMS": "0",
+            "members-TOTAL_FORMS": "1", "members-INITIAL_FORMS": "0",
+            "members-0-full_name": "Ann", "members-0-email": "ann@example.edu",
+        }
+        data.update(overrides)
+        return data
+
+    def test_coach_registers_and_the_captain_is_invited(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(reverse("teams:register"), self.data())
+        self.assertEqual(response.status_code, 302)
+        team = Team.objects.get()
+        coach = team.members.get(kind="coach")
+        self.assertEqual((coach.email, coach.user.email), ("sam@example.edu", "sam@example.edu"))
+        self.assertEqual(team.captain.email, "casey@example.edu")
+        self.assertIsNone(team.captain.user)
+        self.assertEqual(response.wsgi_request.user, coach.user)  # signed in as the coach
+        subjects = {m.to[0]: m.subject for m in mail.outbox}
+        self.assertIn("set up your account", subjects["casey@example.edu"])
+        self.assertIn("Verify your email", subjects["sam@example.edu"])
+        self.assertIn("Verify your email", subjects["ann@example.edu"])
+        self.assertTrue(AuditEvent.objects.filter(team=team, message__contains="registered by coach Dr. Sam Park"))
+
+    def test_coach_needs_a_captain_with_another_email(self):
+        response = self.client.post(reverse("teams:register"), self.data(invite_captain_email=""))
+        self.assertIn("invite_captain_email", response.context["form"].errors)
+        response = self.client.post(reverse("teams:register"), self.data(invite_captain_email="sam@example.edu"))
+        self.assertIn("invite_captain_email", response.context["form"].errors)
+        self.assertFalse(Team.objects.exists())
+
+    def test_registering_coach_counts_toward_the_coach_limit(self):
+        schedule = RegionSchedule.objects.get(season=Season.current(), region__code="western")
+        schedule.max_coaches = 1
+        schedule.save()
+        response = self.client.post(reverse("teams:register"), self.data(**{
+            "coaches-0-full_name": "Cory", "coaches-0-email": "cory@example.edu"}))
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Team.objects.exists())
+
+    def test_coach_resends_the_captains_invitation_but_captain_cant_resend_students(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("teams:register"), self.data())
+        team = Team.objects.get()
+        dashboard = self.client.get(reverse("teams:dashboard"))
+        self.assertContains(dashboard, "Resend invite to Casey")
+        mail.outbox.clear()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post(reverse("teams:member_resend", args=[team.team_id, team.captain.pk]))
+        self.assertEqual([m.to for m in mail.outbox], [["casey@example.edu"]])
+        ann = team.members.get(email="ann@example.edu")
+        self.assertEqual(
+            self.client.post(reverse("teams:member_resend", args=[team.team_id, ann.pk])).status_code, 403)
+
+
 class StudentVerificationEmailTests(TestCase):
     """Every way a student lands on a roster emails them a verification link."""
 

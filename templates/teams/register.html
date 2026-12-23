@@ -58,7 +58,8 @@
   </article>
   {% endif %}
   <article>
-    <h2>Team captain (you)</h2>
+    <h2 id="you-heading">Team captain (you)</h2>
+    {% include "_field.html" with field=form.registering_as %}
     {% include "_field.html" with field=form.captain_name %}
     {% if form.captain_email %}
       {% include "_field.html" with field=form.captain_email %}
@@ -69,8 +70,15 @@
     {% else %}
       <p><small>Registering as {{ user.email }}.</small></p>
     {% endif %}
-    {% if form.captain_is_graduate %}{% include "_field.html" with field=form.captain_is_graduate %}{% endif %}
-    {% for field in form.captain_question_fields %}{% include "teams/_question.html" %}{% endfor %}
+    <div data-captain-only>
+      {% if form.captain_is_graduate %}{% include "_field.html" with field=form.captain_is_graduate %}{% endif %}
+      {% for field in form.captain_question_fields %}{% include "teams/_question.html" %}{% endfor %}
+    </div>
+  </article>
+  <article data-coach-only>
+    <h2>Team captain</h2>
+    {% include "_field.html" with field=form.invite_captain_name %}
+    {% include "_field.html" with field=form.invite_captain_email %}
   </article>
   {{ coaches.management_form }}
   {{ members.management_form }}
@@ -366,6 +374,19 @@
       box.hidden = !box.querySelector(".question:not([hidden])");
     }
   }
+  // A coach registering: "you" is a coach, the captain is invited, captain questions wait for them.
+  function showRegistrant() {
+    const asCoach = document.querySelector('[name="registering_as"]:checked')?.value === "coach";
+    document.getElementById("you-heading").textContent = asCoach ? "You (coach)" : "Team captain (you)";
+    for (const [selector, show] of [["[data-captain-only]", !asCoach], ["[data-coach-only]", asCoach]]) {
+      for (const el of document.querySelectorAll(selector)) {
+        el.hidden = !show;
+        for (const input of el.querySelectorAll("input, select, textarea")) input.disabled = !show;
+      }
+    }
+  }
+  for (const radio of document.querySelectorAll('[name="registering_as"]')) radio.addEventListener("change", showRegistrant);
+  showRegistrant();
   function updateRegion(initial = false) {
     showQuestions();
     updateMembers();

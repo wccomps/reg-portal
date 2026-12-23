@@ -42,7 +42,12 @@ class RegistrationForm(forms.Form):
         label="Regional",
         help_text="Picked from your school's state. Staff may adjust it when they review your registration.",
     )
-    captain_name = forms.CharField(label="Your name (team captain)", max_length=200)
+    registering_as = forms.ChoiceField(
+        label="I'm registering as", choices=[("captain", "Team captain"), ("coach", "Coach")],
+        initial="captain", required=False, widget=forms.RadioSelect,
+    )
+    # The registrant: the captain, or a coach who then invites the captain (below).
+    captain_name = forms.CharField(label="Your name", max_length=200)
     captain_email = forms.EmailField(label="Your email", max_length=TEAM_MEMBER_EMAIL_MAX_LENGTH)
     captain_is_graduate = forms.BooleanField(label="I'm a graduate student", required=False)
     password = forms.CharField(
@@ -52,6 +57,11 @@ class RegistrationForm(forms.Form):
     password_confirm = forms.CharField(
         label="Confirm password",
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+    invite_captain_name = forms.CharField(label="Captain's name", max_length=200, required=False)
+    invite_captain_email = forms.EmailField(
+        label="Captain's email", max_length=TEAM_MEMBER_EMAIL_MAX_LENGTH, required=False,
+        help_text="We'll email them a link to set up their account. You can resend it from your team page.",
     )
     another_team = forms.BooleanField(
         required=False,
@@ -87,8 +97,10 @@ class RegistrationForm(forms.Form):
         self.team_questions = custom_fields.team_questions(region=question_region)
         self.captain_questions = custom_fields.person_questions("captain", region=question_region)
         self.team_question_names = custom_fields.add_fields(self, self.team_questions, required=True)
+        # A coach registering skips the captain's questions: the captain answers them on accepting.
+        self.as_coach = self.is_bound and self.data.get("registering_as") == "coach"
         self.captain_question_names = custom_fields.add_fields(
-            self, self.captain_questions, prefix="captain_", required=True
+            self, self.captain_questions, prefix="captain_", required=not self.as_coach
         )
 
     @property
@@ -105,6 +117,8 @@ class RegistrationForm(forms.Form):
 
     @property
     def captain_answers(self):
+        if self.as_coach:
+            return {}
         return custom_fields.collect(self.cleaned_data, self.captain_questions, prefix="captain_")
 
     def clean_captain_email(self):
@@ -150,6 +164,17 @@ class RegistrationForm(forms.Form):
                 # A warning the user can acknowledge: schools may field several teams.
                 self.fields["another_team"].widget = forms.CheckboxInput()
                 self.add_error("school_name", SCHOOL_REGISTERED)
+        if self.as_coach:
+            for name in ("invite_captain_name", "invite_captain_email"):
+                if not data.get(name):
+                    self.add_error(name, "Enter the team captain's name and email.")
+            invited = data.get("invite_captain_email", "").strip().lower()
+            if invited:
+                problem = services.email_problem(invited, self.season)
+                if problem:
+                    self.add_error("invite_captain_email", problem)
+                elif invited == (self.captain_email_value or "").lower():
+                    self.add_error("invite_captain_email", "The captain needs a different email from yours.")
         if self.user is None:
             _check_passwords(self)
         return data

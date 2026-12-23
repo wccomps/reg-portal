@@ -201,6 +201,9 @@ class Registration:
     captain_answers: dict = field(default_factory=dict)
     # ((full_name, email), ...)
     coaches: tuple = ()
+    # A coach registered the team: coach_name/coach_email are theirs (and the account's), and
+    # the captain is emailed an invitation to set up their account.
+    by_coach: bool = False
 
     @property
     def all_coaches(self):
@@ -224,8 +227,16 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
     season = Season.objects.select_for_update().get(pk=season.pk)
     if not season.has_valid_code:
         raise TeamRuleError("Set a season code of 2 to 6 letters or numbers before registering teams.")
-    captain_email = (user.email if user else reg.captain_email).strip().lower()
     coaches = reg.all_coaches
+    if reg.by_coach:
+        # The registering coach is the first coach and owns the account; the captain is invited.
+        account_name, account_email = reg.coach_name.strip(), reg.coach_email.strip().lower()
+        if not account_email or (user is not None and user.email.lower() != account_email):
+            raise TeamRuleError("A coach registering the team needs their own email.")
+        captain_email = reg.captain_email.strip().lower()
+    else:
+        captain_email = (user.email if user else reg.captain_email).strip().lower()
+        account_name, account_email = reg.captain_name, captain_email
     member_emails = [m[1].strip().lower() for m in reg.members]
     all_emails = [captain_email, *(email for _, email in coaches), *member_emails]
 
@@ -252,15 +263,14 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
         # creates one from their invitation.
         user = User.objects.filter(email=captain_email).first()
     elif user is None:
-        if User.objects.filter(email=captain_email).exists():
+        if User.objects.filter(email=account_email).exists():
             raise TeamRuleError(
-                "An account already exists for the captain's email. Log in first, "
-                "then register the team."
+                "An account already exists for your email. Log in first, then register the team."
             )
         try:
             with transaction.atomic():
                 user = User.objects.create_user(
-                    email=captain_email, password=reg.password, full_name=reg.captain_name
+                    email=account_email, password=reg.password, full_name=account_name
                 )
         except IntegrityError as exc:
             # The same form submitted twice: the first request created the account
@@ -280,21 +290,28 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
         state=TeamState.initial(),
         answers=reg.team_answers,
     )
+    # Already proven if they logged in with a verified account.
+    verified_at = user.email_verified_at if user and staff is None else None
+    captain_user = User.objects.filter(email=captain_email).first() if reg.by_coach else user
     captain = TeamMember.objects.create(
         team=team,
         kind=TeamMember.Kind.CAPTAIN,
         full_name=reg.captain_name.strip(),
         email=captain_email,
-        user=user,
+        user=captain_user,
         answers=reg.captain_answers,
         is_graduate=reg.captain_is_graduate,
-        # Already proven if they logged in with a verified account.
-        email_verified_at=user.email_verified_at if user and staff is None else None,
+        email_verified_at=None if reg.by_coach else verified_at,
     )
     coach_members = [
         TeamMember.objects.create(team=team, kind=TeamMember.Kind.COACH, full_name=name, email=email)
         for name, email in coaches
     ]
+    registrant = captain
+    if reg.by_coach:
+        registrant = coach_members.pop(0)  # the others are invited as usual
+        registrant.user, registrant.email_verified_at = user, verified_at
+        registrant.save(update_fields=["user", "email_verified_at"])
     students = []
     for name, email, role, *rest in reg.members:
         students.append(TeamMember.objects.create(
@@ -320,12 +337,14 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
 
     log_event(
         "team.registered",
-        f"Team registered by {captain.full_name} ({captain.email}).",
+        f"Team registered by {'coach ' if reg.by_coach else ''}{registrant.full_name} ({registrant.email}).",
         team=team,
         actor=user,
     )
-    if not captain.is_verified:
-        send_verification(captain, actor=user)
+    if not registrant.is_verified:
+        send_verification(registrant, actor=user)
+    if reg.by_coach:
+        send_captain_invite(captain, actor=user)
     for coach in coach_members:
         send_coach_invite(coach, actor=user)
     for student in students:
@@ -382,13 +401,24 @@ def _record_delivery(member, actor, kind, label):
 
 
 @transaction.atomic
+def can_resend(user, member):
+    """Organizers and administrators: any link. The team: its coaches' invitations, and a coach
+    their captain's invitation (a captain without an account yet, e.g. a coach registered the
+    team). Other verification links come only from organizers and administrators."""
+    team = member.team
+    if can_manage_team(user, team):
+        return True
+    role = member_role_for(user, team)
+    if member.kind == TeamMember.Kind.COACH:
+        return role is not None
+    return (member.kind == TeamMember.Kind.CAPTAIN and member.user_id is None
+            and role == TeamMember.Kind.COACH)
+
+
 def resend(member, *, actor=None):
     _lock_member(member)
     team = member.team
-    if actor and not (can_manage_team(actor, team) or member_role_for(actor, team)):
-        raise PermissionDenied
-    # The team can re-invite its coaches; a new verification link comes only from organizers and administrators.
-    if actor and member.kind != TeamMember.Kind.COACH and not can_manage_team(actor, team):
+    if actor and not can_resend(actor, member):
         raise PermissionDenied
     if member.is_verified:
         raise TeamRuleError(f"{member.email} is already verified.")

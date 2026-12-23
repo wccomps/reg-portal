@@ -155,7 +155,7 @@ def register(request, code=None):
             (row.cleaned_data["full_name"], row.cleaned_data["email"]) for row in coaches if not row.is_blank
         )
         try:
-            services.check_coaches(rules, len(coach_rows))
+            services.check_coaches(rules, len(coach_rows) + form.as_coach)  # a registering coach counts
         except TeamRuleError as exc:
             coach_error = str(exc)
 
@@ -167,8 +167,11 @@ def register(request, code=None):
             school_city=data["school_city"],
             school_state=data["school_state"],
             region=data["region"],
-            captain_name=data["captain_name"],
-            captain_email=data.get("captain_email", ""),
+            captain_name=data["invite_captain_name"] if form.as_coach else data["captain_name"],
+            captain_email=data["invite_captain_email"] if form.as_coach else data.get("captain_email", ""),
+            coach_name=data["captain_name"] if form.as_coach else "",
+            coach_email=form.captain_email_value if form.as_coach else "",
+            by_coach=form.as_coach,
             coaches=coach_rows,
             password=data.get("password"),
             members=tuple(
@@ -188,7 +191,8 @@ def register(request, code=None):
             form.add_error(None, str(exc))
         else:
             if user is None:
-                login(request, team.captain.user, backend="accounts.backends.LocalBackend")
+                account = get_user_model().objects.get(email=form.captain_email_value)  # captain, or registering coach
+                login(request, account, backend="accounts.backends.LocalBackend")
             messages.success(
                 request,
                 f"Team {team.team_id} created. Registration status: {team.state.label_for_team}.",
@@ -380,6 +384,8 @@ def roster_context(request, team):
     return {
         "coach_rows": services.coach_rows(request.user, team),
         "can_add_coach": services.can_add_coach(request.user, team),
+        "can_invite_captain": team.captain is not None and team.captain.user_id is None
+        and not team.captain.is_verified and services.can_resend(request.user, team.captain),
         "join_url": (
             # The configured Base URL, like every emailed link, whichever hostname the coach is using.
             absolute_url(reverse("teams:join", args=[team.join_code]))
@@ -547,7 +553,7 @@ def member_remove(request, team_id, member_id):
 def member_resend(request, team_id, member_id):
     team = load_team(team_id)
     member = get_object_or_404(TeamMember, team=team, pk=member_id)
-    if not (services.can_manage_team(request.user, team) or services.member_role_for(request.user, team)):
+    if not services.can_resend(request.user, member):
         raise PermissionDenied
     try:
         services.resend(member, actor=request.user)
