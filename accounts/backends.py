@@ -16,7 +16,7 @@ User = get_user_model()
 
 
 class LocalBackend(ModelBackend):
-    """Email + password, for team accounts and the break-glass superuser.
+    """Email + password, for team accounts, local staff and the break-glass superuser.
 
     SSO accounts never authenticate here, so registering a local account can't
     be used to get into a staff identity.

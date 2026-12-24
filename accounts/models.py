@@ -6,6 +6,8 @@ from django.db.models.signals import pre_delete
 from django.dispatch import receiver
 from django.utils import timezone
 
+from core.models import log_event
+
 
 class UserManager(BaseUserManager):
     use_in_migrations = True
@@ -29,6 +31,42 @@ class UserManager(BaseUserManager):
         extra.setdefault("email_verified_at", timezone.now())
         return self._create_user(email, password, **extra)
 
+    def ensure_break_glass(self, email, password):
+        """Create the break-glass superuser, or restore its password, full access and verified email.
+
+        Returns "created", "reset" or "current". Raises ValueError for a staff account
+        (SSO, which BREAK_GLASS_LOGIN can't disable, or local staff, which
+        LOCAL_STAFF_LOGIN locks out), first removing any superuser access it was given.
+        """
+        email = self.normalize_email(email.strip()).lower()
+        user = self.filter(email__iexact=email).first()
+        if user is None:
+            self.create_superuser(email, password)
+            return "created"
+        if user.is_sso or user.is_local_staff:
+            kind = "staff SSO" if user.is_sso else "local staff"
+            note = ""
+            if user.is_superuser or user.is_staff:
+                user.is_superuser = user.is_staff = False
+                user.save(update_fields=["is_superuser", "is_staff"])
+                note = " Its superuser access was removed."
+                log_event("staff.superuser_removed", f"{email} lost superuser access: a {kind} account "
+                          "can't be the break-glass admin.")
+            raise ValueError(f"{email} is a {kind} account, so it can't be the break-glass admin.{note}")
+        if (
+            user.check_password(password)
+            and user.is_superuser
+            and user.is_staff
+            and user.is_active
+            and user.email_verified_at
+        ):
+            return "current"
+        user.set_password(password)
+        user.is_superuser = user.is_staff = user.is_active = True
+        user.email_verified_at = user.email_verified_at or timezone.now()
+        user.save()
+        return "reset"
+
 
 class User(AbstractBaseUser, PermissionsMixin):
     class Source(models.TextChoices):
@@ -38,8 +76,8 @@ class User(AbstractBaseUser, PermissionsMixin):
     email = models.EmailField(unique=True)
     full_name = models.CharField(max_length=200, blank=True)
     is_active = models.BooleanField(default=True)
-    # Django admin access. Kept for the break-glass superuser; SSO
-    # administrators get admin access from their groups instead (see roles.py).
+    # Doesn't grant admin portal access (see registration/admin_site.py); set on
+    # the break-glass superuser.
     is_staff = models.BooleanField(default=False)
     date_joined = models.DateTimeField(default=timezone.now)
     email_verified_at = models.DateTimeField(null=True, blank=True)
