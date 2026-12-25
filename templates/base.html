@@ -7,6 +7,7 @@
   <title>{% block title %}{{ portal_name }}{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'css/pico.red.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/portal.css' %}">
+  {% block head %}{% endblock %}
   {% if site_logo_url %}<link rel="icon" href="{{ site_logo_url }}">
   <link rel="apple-touch-icon" href="{{ site_logo_url }}">{% endif %}
 </head>

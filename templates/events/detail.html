@@ -10,6 +10,7 @@
     <h1><span class="entered">{{ event.title }}</span></h1>
     <p><strong>{{ event|event_when }}</strong>{% if event.location %} · {{ event.location }}{% endif %}</p>
   </hgroup>
+  <p><a class="text-link" href="{% url 'event_ics' event.pk %}" download>Add to Calendar</a> <small class="muted">(.ics file)</small></p>
   {% if part_of %}<p>Part of <a href="{% url 'event_detail' part_of.pk %}{{ calendar_suffix }}">{{ part_of.title }}</a>.</p>{% endif %}
   {% if event.summary %}<p class="intro">{{ event.summary }}</p>{% endif %}
   {{ body }}
