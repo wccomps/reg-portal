@@ -420,11 +420,46 @@ class LocalStaffTests(TestCase):
         admin = User.objects.get(email="root@wccomps.org")
         self.assertTrue(admin.is_superuser and admin.check_password(first))
         self.assertIn("up to date", run(ADMIN_EMAIL="root@wccomps.org", ADMIN_PASSWORD=first))
-        User.objects.filter(pk=admin.pk).update(is_active=False)
+        User.objects.filter(pk=admin.pk).update(is_active=False, email_verified_at=None)
         self.assertIn("Reset admin", run(ADMIN_EMAIL="root@wccomps.org", ADMIN_PASSWORD="second-break-glass-password"))
         admin.refresh_from_db()
         self.assertTrue(admin.is_active and admin.check_password("second-break-glass-password"))
+        self.assertIsNotNone(admin.email_verified_at)
         self.assertEqual(User.objects.filter(email__iexact="root@wccomps.org").count(), 1)
+
+    def test_ensureadmin_refuses_staff_accounts_and_removes_superuser(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        sso = User.objects.create_user(
+            email="sso.admin@wccomps.org", auth_source=User.Source.OIDC, is_superuser=True, is_staff=True
+        )
+        local = User.objects.create_user(
+            email="local.org@wccomps.org", password="their-own-password", staff_groups=["circus-org-west"]
+        )
+        for account, kind in ((sso, "staff SSO"), (local, "local staff")):
+            env = {"ADMIN_EMAIL": account.email, "ADMIN_PASSWORD": "break-glass-pw"}
+            with patch.dict("os.environ", env), self.assertRaisesMessage(CommandError, kind):
+                call_command("ensureadmin")
+            account.refresh_from_db()
+            self.assertFalse(account.is_superuser or account.is_staff)
+        self.assertFalse(sso.has_usable_password())
+        self.assertTrue(local.check_password("their-own-password"))
+        from core.models import AuditEvent
+
+        self.assertEqual(
+            list(AuditEvent.objects.filter(kind="staff.superuser_removed").values_list("message", flat=True)),
+            ["sso.admin@wccomps.org lost superuser access: a staff SSO account can't be the break-glass admin."],
+        )
+
+    def test_superuser_change_page_has_no_staff_groups(self):
+        from django.contrib import admin
+
+        user_admin = admin.site._registry[User]
+        root = User.objects.create_superuser("root@wccomps.org", "break-glass-pw")
+        member = User.objects.create_user(email="member@wccomps.org")
+        self.assertNotIn("staff_groups", user_admin.get_fields(None, root))
+        self.assertIn("staff_groups", user_admin.get_fields(None, member))
 
 
 class RegistrationLoginTests(TestCase):

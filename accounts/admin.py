@@ -112,7 +112,8 @@ class UserAdmin(ModelAdmin):
         fields = ["email", "full_name", "is_active", "auth_source", "email_verified_at"]
         if obj.is_sso:
             fields += ["oidc_issuer", "oidc_sub", "oidc_groups", "oidc_synced_at"]
-        else:
+        elif not obj.is_superuser:
+            # Groups would make the break-glass superuser local staff, which ensureadmin refuses.
             fields += ["staff_groups"]
         return fields + ["last_login", "date_joined"]
 

@@ -64,8 +64,8 @@ services:
       start_period: 20s
       retries: 3
 
-  # Creates the break-glass admin from ADMIN_EMAIL / ADMIN_PASSWORD (the PostSync Job in
-  # Kubernetes), and resets it to that password if it was changed. Skipped if ADMIN_EMAIL is blank.
+  # Creates or resets the break-glass admin (the PostSync Job in Kubernetes). Skipped if ADMIN_EMAIL or
+  # ADMIN_PASSWORD is blank; a staff account's address fails this service without stopping the portal.
   ensure-admin:
     <<: *portal
     restart: "no"
