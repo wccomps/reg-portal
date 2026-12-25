@@ -59,7 +59,10 @@ body :is(.upload-links, .team-person-actions) button { width: auto; margin: 0; }
 .event-row :is(h2, h3) { margin-block: .25rem; }
 .event-row p { margin-bottom: .25rem; }
 .subscribe { margin-bottom: var(--pico-spacing); }
-.subscribe .actions { margin-bottom: var(--pico-spacing); }
+.subscribe .actions { margin-bottom: calc(var(--pico-spacing) / 2); }
+/* A link-style toggle, with Pico's arrow beside the text rather than at the far right. */
+.subscribe details > summary:not([role]) { display: inline-block; color: var(--pico-primary); text-decoration: underline; }
+.subscribe details > summary:not([role])::after { float: none; display: inline-block; margin-inline-start: .25rem; vertical-align: middle; }
 .region-feeds-intro { margin-top: var(--pico-spacing); }
 .region-feeds { columns: 2 16rem; padding-inline-start: 1rem; }
 .region-feeds li { break-inside: avoid; }

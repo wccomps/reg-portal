@@ -274,3 +274,5 @@ nav[id^="related-widget-wrapper-"] > a > span {
 .entered { text-transform: none !important; }
 /* Icons are drawn from lowercase names ("add", "warning"); leave them alone. */
 .material-symbols-outlined { text-transform: none !important; }
+
+.portal-calendar-feeds { margin-block-end: 1rem; }

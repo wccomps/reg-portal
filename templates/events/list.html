@@ -27,24 +27,27 @@
     {% if selected_region or selected_category %}<a href="{% url 'event_list' %}{% if show_past %}?when=past{% endif %}">Clear Filters</a>{% endif %}
 </form>
 
-<details class="subscribe">
-  <summary>Subscribe to {% if selected_region or selected_category %}these events{% else %}this calendar{% endif %}</summary>
-  <p>Add {% if selected_region %}{{ selected_region }}{% else %}every region's{% endif %}{% if selected_category %} {{ selected_category }}{% endif %} events to your calendar. It updates itself as dates change. Subscribe opens Apple Calendar or Outlook.{% if not selected_region %} Pick a region above for its own feed.{% endif %}</p>
+<section class="subscribe" aria-labelledby="subscribe-heading">
+  <p><strong id="subscribe-heading">Add {% if selected_region %}{{ selected_region }}{% else %}every region's{% endif %}{% if selected_category %} {{ selected_category }}{% endif %} events to your calendar.</strong>
+    It updates itself as dates change.{% if selected_region %} It also has the national events {{ selected_region }} leads to.{% else %} Pick a region above for its own feed.{% endif %}</p>
   <div class="actions">
     <a role="button" href="{{ feeds.webcal }}">Subscribe</a>
     <a role="button" class="secondary" href="{{ feeds.google }}" rel="noopener noreferrer">Add to Google Calendar</a>
     <a role="button" class="secondary outline" href="{{ feeds.rss }}">RSS Feed</a>
   </div>
-  <label>Calendar link for other apps
-    <input type="text" readonly value="{{ feeds.ics }}" aria-describedby="feed-hint"></label>
-  <small id="feed-hint">Paste it into your calendar app's "subscribe" or "add from URL" option.</small>
-  {% if region_feeds %}
-  <p class="region-feeds-intro">One feed per region{% if selected_category %} (all event types){% endif %}. Each includes events for every region and the national events that region leads to.</p>
-  <ul class="region-feeds">{% for r, links in region_feeds %}
-    <li>{{ r }}: <a href="{{ links.webcal }}">Subscribe</a> · <a href="{{ links.ics }}">iCal</a> · <a href="{{ links.rss }}">RSS</a></li>{% endfor %}
-  </ul>
-  {% endif %}
-</details>
+  <details>
+    <summary>Calendar link and one feed per region</summary>
+    <label>Calendar link for other apps
+      <input type="text" readonly value="{{ feeds.ics }}" aria-describedby="feed-hint"></label>
+    <small id="feed-hint">Subscribe opens Apple Calendar or Outlook. For other apps, paste this link into their "subscribe" or "add from URL" option.</small>
+    {% if region_feeds %}
+    <p class="region-feeds-intro">One feed per region{% if selected_category %} (all event types){% endif %}. Each includes events for every region and the national events that region leads to.</p>
+    <ul class="region-feeds">{% for r, links in region_feeds %}
+      <li>{{ r }}: <a href="{{ links.webcal }}">Subscribe</a> · <a href="{{ links.ics }}">iCal</a> · <a href="{{ links.rss }}">RSS</a></li>{% endfor %}
+    </ul>
+    {% endif %}
+  </details>
+</section>
 
 {% querystring calendar_query as calendar_suffix %}
 {% for event in events %}{% include "events/_card.html" with heading="h2" %}
