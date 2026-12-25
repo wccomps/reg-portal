@@ -1,14 +1,17 @@
+from urllib.parse import urlencode
+
 import nh3
 from django.conf import settings
 from django.core.paginator import Paginator
 from django.core.validators import slug_re
 from django.db.models import Q
 from django.http import QueryDict
+from django.urls import reverse
 from django.shortcuts import get_object_or_404, redirect, render
 
 from accounts.roles import is_staff_member
 from core.markdown import render_markdown
-from core.models import Event, EventCategory, PortalSettings, Region, Season
+from core.models import Event, EventCategory, PortalSettings, Region, Season, site_url
 from core.rules import registration_available
 
 
@@ -69,6 +72,35 @@ def _leads_to(region):
     return ids
 
 
+def filtered_events(region=None, category=None):
+    """Public events as the calendar shows them for `region` and `category` (None: all).
+
+    Events with no regions apply to everyone. A region also sees the competitions it leads to:
+    Western sees National CCDC, which WRCCDC Regionals is part of.
+    """
+    events = _public_events()
+    if region:
+        events = events.filter(
+            Q(regions=region) | Q(regions__isnull=True) | Q(competition__in=_leads_to(region))
+        ).distinct()
+    if category:
+        events = events.filter(category=category)
+    return events
+
+
+def feed_links(region=None, category=None):
+    """Absolute subscribe links for the calendar feeds with these filters."""
+    query = {k: v for k, v in (("region", region and region.code), ("category", category and category.pk)) if v}
+    ics = site_url() + reverse("events_ics", query=query or None)
+    webcal = "webcal://" + ics.split("://", 1)[1]
+    return {
+        "ics": ics,
+        "webcal": webcal,
+        "google": "https://calendar.google.com/calendar/render?" + urlencode({"cid": webcal}),
+        "rss": site_url() + reverse("events_rss", query=query or None),
+    }
+
+
 def _event_number(value):
     try:
         number = int(value)
@@ -104,15 +136,7 @@ def event_list(request):
         if not category:
             del filters["category"]
     show_past = "when" in filters
-    events = _public_events().defer("body")
-    if region:
-        # Events with no regions apply to everyone. Include competitions this region leads to,
-        # too: Western sees National CCDC, which WRCCDC Regionals is part of.
-        events = events.filter(
-            Q(regions=region) | Q(regions__isnull=True) | Q(competition__in=_leads_to(region))
-        ).distinct()
-    if category:
-        events = events.filter(category=category)
+    events = filtered_events(region, category).defer("body")
 
     page = None
     if show_past:
@@ -138,6 +162,8 @@ def event_list(request):
             "categories": categories,
             "selected_region": region,
             "selected_category": category,
+            "feeds": feed_links(region, category),
+            "region_feeds": [(r, feed_links(r)) for r in regions],
         },
     )
 

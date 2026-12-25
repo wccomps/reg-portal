@@ -3,6 +3,7 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import RedirectView
 
+from core import feeds as core_feeds
 from core import views as core_views
 
 urlpatterns = [
@@ -10,6 +11,9 @@ urlpatterns = [
     path("events/", core_views.event_list, name="event_list"),
     path("privacy/", core_views.privacy, name="privacy"),
     path("events/<int:pk>/", core_views.event_detail, name="event_detail"),
+    path("events/<int:pk>/event.ics", core_feeds.event_ics, name="event_ics"),
+    path("events/feed.ics", core_feeds.calendar_feed, name="events_ics"),
+    path("events/feed.rss", core_feeds.EventsRssFeed(), name="events_rss"),
     path("", include("accounts.urls")),
     path("", include("teams.urls")),
     path("", include("documents.urls")),
