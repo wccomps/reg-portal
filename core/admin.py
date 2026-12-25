@@ -33,7 +33,9 @@ from .models import (
     Season,
     TeamState,
     TeamTransition,
+    site_url,
 )
+from .views import feed_links
 
 
 def _lock_admin_seasons():
@@ -556,6 +558,13 @@ class EventAdmin(CsvAdminMixin, ModelAdmin):
         ("Link", {"fields": ["link_url", "link_label"]}),
         ("Visibility", {"fields": ["is_published", "is_featured"]}),
     ]
+    list_before_template = "admin/core/event/feed_links.html"
+
+    def changelist_view(self, request, extra_context=None):
+        extra_context = {**(extra_context or {}), "calendar_feeds": feed_links(),
+                         "calendar_page": site_url() + reverse("event_list")}
+        return super().changelist_view(request, extra_context)
+
     @admin.display(description="Regions")
     def region_list(self, obj):
         return ", ".join(r.name for r in obj.regions.all()) or "All"

@@ -90,7 +90,8 @@ class EventsRssFeed(Feed):
         return filtered_events(*obj).defer("body").order_by("-starts_at", "-pk")[:RSS_ITEMS]
 
     def item_title(self, item):
-        return item.title
+        # Feed readers list titles and the publish date (when the event was added), not the event's date.
+        return f"{item.title} · {event_when(item)}"
 
     def item_description(self, item):
         when = event_when(item) + (f" · {item.location}" if item.location else "")
