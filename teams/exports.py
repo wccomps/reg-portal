@@ -81,7 +81,7 @@ def roster_csv(teams, filename="teams.csv"):
             writer.writerow([
                 team.team_id, team.school_name, team.school_city, team.school_state,
                 team.region.name, role, person.full_name, person.email,
-                "yes" if person.is_graduate else "",
+                person.student_status.replace("_", "-"),
                 team.team_id, team.state.name,
                 "yes" if person.is_verified else "no",
             ])

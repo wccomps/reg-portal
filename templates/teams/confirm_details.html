@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Confirm your details · {{ portal_name }}{% endblock %}
+{% block content %}
+<section class="narrow team-form">
+  <hgroup>
+    <h1>Confirm your details</h1>
+    <p>You're on the roster of <strong>{{ team.school_name }}</strong> (team <code>{{ team.team_id }}</code>) · {{ team.region }}.</p>
+  </hgroup>
+  <p>Your captain or coach added you as {{ member.email }}. Fill in your details to confirm your place on the team.</p>
+  <form method="post" novalidate>{% csrf_token %}
+    {% include "form_fields.html" %}
+    {% include "_privacy_notice.html" %}
+    <button type="submit">Confirm and Join Team</button>
+  </form>
+</section>
+{% endblock %}

@@ -46,7 +46,7 @@ def export_person(email):
             "role": m.get_kind_display(),
             "full_name": m.full_name,
             "alternate": m.is_alternate,
-            "graduate_student": m.is_graduate,
+            "student_status": m.get_student_status_display(),
             "presentation_role": str(m.presentation_role or ""),
             "email_verified": _iso(m.email_verified_at),
             "answers": {questions.get(k, k): v for k, v in (m.answers or {}).items()},

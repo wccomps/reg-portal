@@ -43,7 +43,7 @@
       <div class="team-person-role">
         <span>{% if m.is_alternate %}Alternate{% else %}{{ m.get_kind_display }}{% endif %}</span>
         <small{% if m.is_verified %} class="is-done"{% endif %}>{% if m.is_verified %}Verified{% elif m.kind == "captain" and not m.user_id %}Invitation Pending{% else %}Not Verified{% endif %}</small>
-        {% if m.is_graduate %}<small>Graduate Student</small>{% endif %}
+        {% if m.student_status and m.student_status != "undergraduate" %}<small>{{ m.get_student_status_display }}</small>{% elif m.kind != "coach" and not m.student_status %}<small>Details not confirmed yet</small>{% endif %}
         {% if m.presentation_role %}<small>{{ m.presentation_role }}</small>{% endif %}
       </div>
       <div class="actions team-person-actions">

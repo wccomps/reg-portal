@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from accounts.models import RoleMapping
 from competitions.models import Competition, CompetitionEntry, SubmissionSlot
-from core.models import AuditEvent, Region, RegionSchedule, Season, TeamState
+from core.models import AuditEvent, PortalSettings, Region, RegionSchedule, Season, TeamState
 from core.privacy import erase_person
 from teams import services as team_services
 from teams.models import Team, TeamMember
@@ -72,11 +72,11 @@ class RegionRulesTests(TestCase):
         self.season = Season.current()
         self.schedule = set_schedule(
             self.season, west(), max_members=8, max_alternates=4,
-            max_graduates=2, one_team_per_school=True,
+            max_graduates=2,
         )
 
     def member(self, n, alternate=False, graduate=False):
-        return (f"Student {n}", f"s{n}@example.edu", None, {}, alternate, graduate)
+        return (f"Student {n}", f"s{n}@example.edu", None, {}, alternate, "graduate" if graduate else "")
 
     def test_ccdc_limits(self):
         reg = registration(members=tuple(self.member(i) for i in range(7))
@@ -89,16 +89,30 @@ class RegionRulesTests(TestCase):
             team_services.add_member(team, full_name="X", email="x@example.edu")
 
     def test_graduate_limit(self):
-        reg = registration(captain_is_graduate=True,
+        reg = registration(captain_student_status="graduate",
                            members=(self.member(1, graduate=True), self.member(2, graduate=True)))
         with self.assertRaisesMessage(TeamRuleError, "at most 2 graduate"):
             team_services.register_team(self.season, reg)
 
-    def test_one_team_per_school_is_enforced(self):
-        team_services.register_team(self.season, registration())
-        with self.assertRaisesMessage(TeamRuleError, "one team per school"):
-            team_services.register_team(self.season, registration(
-                captain_email="b@example.edu", coach_email="c@example.edu"))
+    def test_school_emails_for_students_only(self):
+        PortalSettings.objects.filter(pk=1).update(school_email_domains="*.edu\n*.k12.ca.us")
+        self.schedule.require_school_email = True
+        self.schedule.save()
+        for reg in (
+            registration(captain_email="casey@gmail.com"),
+            registration(members=(("Mo", "mo@lincoln.org", None),)),
+        ):
+            with self.assertRaisesMessage(TeamRuleError, "Use a school email address: *.edu, *.k12.ca.us."):
+                team_services.register_team(self.season, reg)
+        team = team_services.register_team(self.season, registration(
+            coach_email="coach@gmail.com", members=(("Mo", "mo@lincoln.k12.ca.us", None),),
+        ))
+        with self.assertRaisesMessage(TeamRuleError, "Use a school email address"):
+            team_services.add_member(team, full_name="X", email="x@example.com")
+        # Off by default, and a region can turn it off again.
+        self.schedule.require_school_email = False
+        self.schedule.save()
+        team_services.add_member(team, full_name="X", email="x@example.com")
 
     def test_closed_region_is_not_offered(self):
         self.schedule.registration_closes = timezone.now() - timedelta(days=1)

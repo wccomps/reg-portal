@@ -1,7 +1,7 @@
 Hello {{ member.full_name }},
 
 {% if member.kind == "captain" %}You registered team {{ team.team_id }} ({{ team.school_name }}) on the {{ site_name }}.{% else %}You're on the roster of team {{ team.team_id }} ({{ team.school_name }}) on the {{ site_name }}.{% endif %}
-Please confirm your email address:
+{% if member.kind == "member" %}Please confirm your email address and your details:{% else %}Please confirm your email address:{% endif %}
 
 {{ link }}
 

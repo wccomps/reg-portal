@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import action, display
-from unfold.widgets import UnfoldAdminEmailInputWidget
+from unfold.widgets import UnfoldAdminEmailInputWidget, UnfoldAdminNullBooleanSelectWidget
 
 from accounts.roles import ALL_REGIONS, Role, has_role, region_scope
 from teams import services
@@ -231,6 +231,13 @@ class RegionScheduleAdmin(CsvAdminMixin, ModelAdmin):
     """Deadlines and team rules per region. Region leaders edit their own regions."""
 
     csv_spec = RegionScheduleCsv
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name == "require_school_email":
+            widget = UnfoldAdminNullBooleanSelectWidget()
+            widget.choices = [("unknown", "Portal default"), ("true", "Yes"), ("false", "No")]
+            kwargs["widget"] = widget
+        return super().formfield_for_dbfield(db_field, request, **kwargs)
     list_display = ["region", "season", "registration_opens", "registration_closes", "roster_deadline", "rules",
                     "documents", "competitions", "link"]
     readonly_fields = ["reminder_tools"]
@@ -240,7 +247,7 @@ class RegionScheduleAdmin(CsvAdminMixin, ModelAdmin):
         ("Deadlines", {"fields": ["registration_opens", "registration_closes", "roster_deadline"]}),
         ("Team rules", {
             "description": "Leave blank to use the portal defaults (Portal settings).",
-            "fields": ["min_members", "max_members", "max_alternates", "max_graduates", "one_team_per_school", "min_coaches", "max_coaches"],
+            "fields": ["min_members", "max_members", "max_alternates", "max_graduates", "require_school_email", "min_coaches", "max_coaches"],
         }),
         ("Reminders", {"fields": ["reminder_tools"]}),
     ]
@@ -417,7 +424,7 @@ class PortalSettingsAdmin(ModelAdmin):
     fieldsets = [
         ("Default team rules", {
             "description": "Every region uses these unless its region schedule says otherwise.",
-            "fields": ["min_team_members", "max_team_members", "max_alternates", "max_graduates", "one_team_per_school", "min_coaches", "max_coaches"],
+            "fields": ["min_team_members", "max_team_members", "max_alternates", "max_graduates", "min_coaches", "max_coaches", "require_school_email", "school_email_domains"],
         }),
         ("Links", {
             "description": "The address used in every link the portal generates: emails, registration and join links.",

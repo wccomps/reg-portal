@@ -20,7 +20,7 @@ from . import services
 from .models import Team, TeamMember
 from .services import Registration, TeamRuleError
 
-COLUMNS = ["team", "school_name", "school_city", "school_state", "region", "role", "name", "email", "graduate"]
+COLUMNS = ["team", "school_name", "school_city", "school_state", "region", "role", "name", "email", "student_status"]
 REQUIRED = {"role", "name", "email"}
 ROLES = {"captain", "coach", "member", "alternate"}
 STATE_BY_NAME = {name.lower(): code for code, name in STATES}
@@ -32,11 +32,21 @@ EMAIL_LIMIT = TeamMember._meta.get_field("email").max_length
 
 TEMPLATE = (
     ",".join(COLUMNS) + "\n"
-    "lincoln,Lincoln University,Portland,OR,Pacific Rim,captain,Robin Lee,robin@lincoln.edu,no\n"
+    "lincoln,Lincoln University,Portland,OR,Pacific Rim,captain,Robin Lee,robin@lincoln.edu,undergraduate\n"
     "lincoln,,,,,coach,Dr. Sam Park,spark@lincoln.edu,\n"
-    "lincoln,,,,,member,Ana Ruiz,ana@lincoln.edu,yes\n"
+    "lincoln,,,,,member,Ana Ruiz,ana@lincoln.edu,graduate\n"
     "lincoln,,,,,alternate,Ben Ito,ben@lincoln.edu,\n"
 )
+STATUSES = {value.replace("_", "-"): value for value in TeamMember.StudentStatus.values}
+
+
+def student_status(row):
+    """The row's status value, "" for blank (they choose it themselves), or None if unknown.
+    Files from before the status column have `graduate` (yes or blank)."""
+    if "student_status" not in row and "graduate" in row:
+        return TeamMember.StudentStatus.GRADUATE if row["graduate"].lower() in YES else ""
+    value = row.get("student_status", "").strip().lower().replace("_", "-").replace(" ", "-")
+    return STATUSES.get(value.removesuffix("-student")) if value else ""
 
 
 @dataclass
@@ -120,15 +130,17 @@ def build(key, rows):
                 validate_email(email)
             except ValidationError:
                 errors.append(f"Row {line}: {email or 'blank'} isn't an email address.")
-        graduate = row.get("graduate", "").lower() in YES
+        status = student_status(row)
+        if status is None:
+            errors.append(f"Row {line}: student_status must be undergraduate, graduate, part-time or blank.")
         if role == "captain":
             if captain:
                 errors.append(f"Row {line}: a second captain.")
-            captain = (name, email, graduate)
+            captain = (name, email, status)
         elif role == "coach":
             coaches.append((name, email))
         else:
-            members.append((name, email, None, {}, role == "alternate", graduate))
+            members.append((name, email, None, {}, role == "alternate", status))
     if captain is None:
         errors.append("No captain.")
     if errors:
@@ -140,7 +152,7 @@ def build(key, rows):
         region=result.region,
         captain_name=captain[0],
         captain_email=captain[1],
-        captain_is_graduate=captain[2],
+        captain_student_status=captain[2],
         coaches=tuple(coaches),
         members=tuple(members),
     )
