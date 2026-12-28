@@ -189,6 +189,19 @@ class SingleEventDownloadTests(FeedTestCase):
         self.assertContains(listing, 'href="https://portal.example/events/feed.rss?region=western"')
         self.assertContains(listing, "https://calendar.google.com/calendar/render?cid=webcal%3A%2F%2Fportal.example")
         self.assertContains(listing, 'href="webcal://portal.example/events/feed.ics?region=northeast"')  # per region
+        # The buttons sit in view; only the copyable link and the per-region list fold away.
+        page = listing.content.decode()
+        self.assertLess(page.index('role="button" href="webcal://'), page.index("<details>"))
+        self.assertIn("It also has the national events Western leads to.", page)
+
+    def test_admin_events_list_links_the_feeds(self):
+        from accounts.models import User
+
+        self.client.force_login(User.objects.create_superuser("root@example.org", "break-glass-pw"))
+        response = self.client.get(reverse("admin:core_event_changelist"))
+        self.assertContains(response, 'href="https://portal.example/events/feed.ics"')
+        self.assertContains(response, 'href="https://portal.example/events/feed.rss"')
+        self.assertContains(response, 'href="https://portal.example/events/"')
 
 
 class RssFeedTests(FeedTestCase):
@@ -206,11 +219,12 @@ class RssFeedTests(FeedTestCase):
         self_link = channel.find("{http://www.w3.org/2005/Atom}link")
         self.assertEqual(self_link.get("href"), "https://portal.example/events/feed.rss?region=western")
         [item] = channel.findall("item")
-        self.assertEqual(item.findtext("title"), "Kickoff <b>& friends</b>")  # escaped in the XML
+        # Escaped in the XML; the date is in the title because readers list titles, not descriptions.
+        self.assertEqual(item.findtext("title"), "Kickoff <b>& friends</b> · Tue, Jan 5, 2027 · 9:00 AM PST")
         self.assertEqual(item.findtext("link"), f"https://portal.example/events/{event.pk}/")
         self.assertEqual(item.findtext("guid"), f"event-{event.pk}@portal.example")
         self.assertIn("Bring a laptop", item.findtext("description"))
         self.assertEqual([c.text for c in item.findall("category")], ["Western"])
         everything = ElementTree.fromstring(self.client.get(reverse("events_rss")).content)
-        self.assertEqual([i.findtext("title") for i in everything.iter("item")],
+        self.assertEqual([i.findtext("title").split(" · ")[0] for i in everything.iter("item")],
                          ["East only", "Kickoff <b>& friends</b>"])  # newest start first
