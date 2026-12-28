@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
+from fnmatch import fnmatchcase
 
 from django.db.models import Q
 from django.utils import timezone
@@ -15,12 +16,13 @@ class Rules:
     max_members: int
     max_alternates: int
     max_graduates: int | None
-    one_team_per_school: bool
     min_coaches: int = 1
     max_coaches: int = 2
     registration_opens: datetime | None = None
     registration_closes: datetime | None = None
     roster_deadline: datetime | None = None
+    # Domain patterns students' emails must match; empty allows any email.
+    school_email_domains: tuple = ()
 
     @property
     def max_students(self):
@@ -32,11 +34,17 @@ class Rules:
             parts.append(f"{self.max_alternates} alternates")
         if self.max_graduates is not None:
             parts.append(f"at most {self.max_graduates} graduate students")
-        if self.one_team_per_school:
-            parts.append("one team per school")
+        if self.school_email_domains:
+            parts.append("school emails for students")
         parts.append(self.coach_summary())
         return ", ".join(parts)
 
+
+    def is_school_email(self, email):
+        if not self.school_email_domains:
+            return True
+        domain = (email or "").rpartition("@")[2].strip().lower()
+        return any(fnmatchcase(domain, pattern) for pattern in self.school_email_domains)
 
     def coach_summary(self):
         if self.max_coaches == 0:
@@ -66,13 +74,16 @@ def rules_for(season, region, *, schedule=_LOOKUP, portal=None):
         max_members=_pick(s and s.max_members, portal.max_team_members),
         max_alternates=_pick(s and s.max_alternates, portal.max_alternates),
         max_graduates=_pick(s and s.max_graduates, portal.max_graduates),
-        one_team_per_school=_pick(s and s.one_team_per_school, portal.one_team_per_school),
         min_coaches=_pick(s and s.min_coaches, portal.min_coaches),
         max_coaches=max(_pick(s and s.max_coaches, portal.max_coaches),
                         _pick(s and s.min_coaches, portal.min_coaches)),
         registration_opens=s.registration_opens if s else None,
         registration_closes=s.registration_closes if s else None,
         roster_deadline=(s.roster_deadline or s.registration_closes) if s else None,
+        school_email_domains=(
+            portal.school_email_patterns
+            if _pick(s and s.require_school_email, portal.require_school_email) else ()
+        ),
     )
 
 

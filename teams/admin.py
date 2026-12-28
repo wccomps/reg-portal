@@ -126,7 +126,7 @@ class MemberFormSet(BaseInlineFormSet):
 
         emails = {member.email for member in current.values()}
         flags = [
-            (member.is_alternate and not member.can_log_in, member.is_graduate)
+            (member.is_alternate and not member.can_log_in, member.student_status)
             for member in current.values()
             if member.pk not in submitted and member.kind != TeamMember.Kind.COACH
         ]
@@ -139,13 +139,15 @@ class MemberFormSet(BaseInlineFormSet):
             if previous is None and form.cleaned_data.get("id") is not None:
                 raise ValidationError(stale_roster)
             if member.kind != TeamMember.Kind.COACH:
-                flags.append((member.is_alternate and not member.can_log_in, member.is_graduate))
+                flags.append((member.is_alternate and not member.can_log_in, member.student_status))
             email = member.email.strip().lower()
             if previous is not None and email == previous.email:
                 continue
             if email in emails:
                 form.add_error("email", "This email is already on this team.")
-            elif services.email_conflict(email, team.season, exclude_team=team):
+            elif services.email_conflict(
+                email, team.season, exclude_team=team, as_coach=member.kind == TeamMember.Kind.COACH
+            ):
                 form.add_error("email", services.EMAIL_TAKEN)
             else:
                 if previous is not None:
@@ -161,7 +163,7 @@ class MemberInline(StackedInline):
     model = TeamMember
     formset = MemberFormSet
     extra = 0
-    fields = ["kind", "full_name", "email", "presentation_role", "is_alternate", "is_graduate", "verified"]
+    fields = ["kind", "full_name", "email", "presentation_role", "is_alternate", "student_status", "verified"]
     readonly_fields = ["kind", "verified"]
     verbose_name = "member"
     verbose_name_plural = "Team members"
@@ -585,13 +587,12 @@ class TeamAdmin(ModelAdmin):
                 school_name=data["school_name"], school_city=data["school_city"],
                 school_state=data["school_state"], region=data["region"],
                 captain_name=data["captain_name"], captain_email=data["captain_email"],
-                captain_is_graduate=data["captain_is_graduate"],
                 coaches=data["coaches"],
             )
             try:
                 team = services.register_team(
                     season, reg, staff=request.user,
-                    send_invites=data["send_invites"], allow_same_school=data["allow_same_school"],
+                    send_invites=data["send_invites"],
                 )
             except TeamRuleError as exc:
                 form.add_error(None, str(exc))
@@ -1171,21 +1172,12 @@ class StaffTeamForm(forms.Form):
     captain_email = forms.EmailField(
         max_length=TEAM_MEMBER_EMAIL_MAX_LENGTH, widget=UnfoldAdminEmailInputWidget,
     )
-    captain_is_graduate = forms.BooleanField(
-        label="Captain is a graduate student", required=False, widget=UnfoldBooleanSwitchWidget
-    )
     send_invites = forms.BooleanField(
         label="Email the captain and coaches now",
         required=False,
         initial=True,
         widget=UnfoldBooleanSwitchWidget,
         help_text="They get links to set up their accounts. If off, use Resend on the team page later.",
-    )
-    allow_same_school = forms.BooleanField(
-        label="Allow another team from this school",
-        required=False,
-        widget=UnfoldBooleanSwitchWidget,
-        help_text="Overrides the region's one-team-per-school rule.",
     )
 
     def __init__(self, data=None, *, regions, max_coaches):
@@ -1210,8 +1202,7 @@ class StaffTeamForm(forms.Form):
                 label=f"{label} email", max_length=TEAM_MEMBER_EMAIL_MAX_LENGTH,
                 required=False, widget=UnfoldAdminEmailInputWidget,
             )
-        for name in ("send_invites", "allow_same_school"):
-            self.fields[name] = self.fields.pop(name)
+        self.fields["send_invites"] = self.fields.pop("send_invites")
 
     def clean(self):
         data = super().clean()

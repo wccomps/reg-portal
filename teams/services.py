@@ -67,12 +67,17 @@ def _after_commit(send):
 notify = _after_commit(send_system_email)
 
 
+# Marks an argument the caller left out, where None is a real value.
+KEEP = object()
+
+
 # Email uniqueness ---------------------------------------------------------
 
 
-def email_conflict(email, season, *, exclude_team=None):
+def email_conflict(email, season, *, exclude_team=None, as_coach=False):
     """The team that already holds this email this season, if any.
 
+    A coach can coach several teams, but a student is on one team and coaches none.
     Only teams in a state that blocks emails count (everything but Archived,
     by default). Coaches who declined don't hold the address.
     """
@@ -84,15 +89,20 @@ def email_conflict(email, season, *, exclude_team=None):
     ).select_related("team")
     if exclude_team is not None:
         members = members.exclude(team=exclude_team)
+    if as_coach:
+        members = members.exclude(kind=TeamMember.Kind.COACH)
     member = members.first()
     return member.team if member else None
 
 
-EMAIL_TAKEN = "This email is already on a team this season. Each person can be on one active team per season."
+EMAIL_TAKEN = (
+    "This email is already on a team this season. Students can be on one team per season, "
+    "and can't also coach."
+)
 ACCOUNT_EXISTS = "An account already exists for this email. Log in first, then register your team."
 
 
-def email_problem(email, season, *, as_captain=False, user=None):
+def email_problem(email, season, *, as_captain=False, as_coach=False, user=None):
     """User-facing reason this email can't be used to register, or None.
 
     Shared by the registration form and the live field check, so both say
@@ -101,7 +111,7 @@ def email_problem(email, season, *, as_captain=False, user=None):
     email = (email or "").strip().lower()
     if not email:
         return None
-    if email_conflict(email, season):
+    if email_conflict(email, season, as_coach=as_coach):
         return EMAIL_TAKEN
     if as_captain and user is None and User.objects.filter(email=email).exists():
         return ACCOUNT_EXISTS
@@ -131,18 +141,30 @@ def school_registered(name, season):
     return any(normalize_school(existing) == wanted for existing in names)
 
 
-def ensure_email_available(email, season, *, exclude_team=None):
-    if email_conflict(email, season, exclude_team=exclude_team):
-        raise TeamRuleError(
-            f"{email} is already on a team this season. Each person can be on "
-            "one active team per season."
-        )
+def ensure_email_available(email, season, *, exclude_team=None, as_coach=False):
+    if email_conflict(email, season, exclude_team=exclude_team, as_coach=as_coach):
+        raise TeamRuleError(f"{email}: {EMAIL_TAKEN}")
 
 
-def _check_new_email(team, email):
+def school_email_problem(rules, email):
+    """Why a student can't use this email in a region that requires school emails, or None."""
+    if rules.is_school_email(email):
+        return None
+    return f"Use a school email address: {', '.join(rules.school_email_domains)}."
+
+
+def ensure_school_email(rules, email):
+    problem = school_email_problem(rules, email)
+    if problem:
+        raise TeamRuleError(f"{email}: {problem}")
+
+
+def _check_new_email(team, email, *, as_coach=False):
     if team.members.filter(email=email).exists():
         raise TeamRuleError(f"{email} is already on this team.")
-    ensure_email_available(email, team.season, exclude_team=team)
+    ensure_email_available(email, team.season, exclude_team=team, as_coach=as_coach)
+    if not as_coach:
+        ensure_school_email(team_rules_mod.team_rules(team), email)
 
 
 # Tokens --------------------------------------------------------------------
@@ -194,9 +216,9 @@ class Registration:
     coach_name: str = ""
     coach_email: str = ""
     password: str | None = None
-    # (full_name, email, presentation_role or None[, answers dict[, is_alternate, is_graduate]])
+    # (full_name, email, presentation_role or None[, answers dict[, is_alternate, student_status]])
     members: tuple = ()
-    captain_is_graduate: bool = False
+    captain_student_status: str = ""
     team_answers: dict = field(default_factory=dict)
     captain_answers: dict = field(default_factory=dict)
     # ((full_name, email), ...)
@@ -214,7 +236,7 @@ class Registration:
 
 
 @transaction.atomic
-def register_team(season, reg, *, user=None, staff=None, send_invites=True, allow_same_school=False):
+def register_team(season, reg, *, user=None, staff=None, send_invites=True):
     """Create a team in the initial state with its captain, coaches and optional members.
 
     `user` is the logged-in captain if they already have an account (e.g.
@@ -249,14 +271,15 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
         raise TeamRuleError(f"You can't add teams to {reg.region}.")
     check_roster(
         rules,
-        [(False, reg.captain_is_graduate)]
-        + [(bool(m[4]) if len(m) > 4 else False, bool(m[5]) if len(m) > 5 else False) for m in reg.members],
+        [(False, reg.captain_student_status)]
+        + [(bool(m[4]) if len(m) > 4 else False, m[5] if len(m) > 5 else "") for m in reg.members],
     )
     check_coaches(rules, len(coaches))
+    coach_emails = {email for _, email in coaches}
     for email in all_emails:
-        ensure_email_available(email, season)
-    if rules.one_team_per_school and not allow_same_school and school_registered(reg.school_name, season):
-        raise TeamRuleError(f"{reg.region} allows one team per school, and this school already has one.")
+        ensure_email_available(email, season, as_coach=email in coach_emails)
+        if email not in coach_emails:
+            ensure_school_email(rules, email)
 
     if staff is not None:
         # Link an existing account (e.g. last season's); otherwise the captain
@@ -300,7 +323,7 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
         email=captain_email,
         user=captain_user,
         answers=reg.captain_answers,
-        is_graduate=reg.captain_is_graduate,
+        student_status=reg.captain_student_status,
         email_verified_at=None if reg.by_coach else verified_at,
     )
     coach_members = [
@@ -322,7 +345,7 @@ def register_team(season, reg, *, user=None, staff=None, send_invites=True, allo
             presentation_role=role,
             answers=rest[0] if rest else {},
             is_alternate=bool(rest[1]) if len(rest) > 1 else False,
-            is_graduate=bool(rest[2]) if len(rest) > 2 else False,
+            student_status=rest[2] if len(rest) > 2 else "",
         ))
 
     if staff is not None:
@@ -424,7 +447,7 @@ def resend(member, *, actor=None):
         raise TeamRuleError(f"{member.email} is already verified.")
     if member.kind == TeamMember.Kind.COACH:
         if member.declined_at:
-            ensure_email_available(member.email, team.season, exclude_team=team)
+            ensure_email_available(member.email, team.season, exclude_team=team, as_coach=True)
             _check_coach_capacity(team_rules_mod.team_rules(team), len(team.active_coaches) + 1)
             member.declined_at = None
             member.save(update_fields=["declined_at"])
@@ -512,15 +535,61 @@ def _mark_verified(member, user, *, actor=None):
     notify_if_ready(member.team)
 
 
+def needs_details(member):
+    """A team member someone else added who hasn't given their own details yet: their student
+    status and the required person questions. They do it from their verification link."""
+    if member.kind != TeamMember.Kind.MEMBER or member.is_verified:
+        return False
+    if not member.student_status:
+        return True
+    return any(
+        q.required and not custom_fields.is_answered(member.answers, q.key)
+        for q in custom_fields.person_questions("member", region=member.team.region_id)
+    )
+
+
+def _set_student_status(member, student_status):
+    if student_status == member.student_status:
+        return
+    team = member.team
+    limit = team_rules_mod.team_rules(team).max_graduates
+    if student_status == TeamMember.StudentStatus.GRADUATE and limit is not None:
+        # Only the graduate limit: the roster's size doesn't change.
+        graduates = sum(status == student_status for _, status in roster_flags(team, exclude=member.pk))
+        if graduates >= limit:
+            raise TeamRuleError(
+                f"This team already has {graduates} graduate students, the most it can have. "
+                "Ask your captain or coach."
+            )
+    member.student_status = student_status
+
+
 @transaction.atomic
-def accept_invite(coach, *, full_name, password=None, answers=None):
-    """Return the account and whether this invitation created it."""
+def confirm_member_details(member, *, full_name, student_status, answers):
+    """A team member gives their own details from their verification link, which verifies them."""
+    _lock_member(member)
+    if member.declined_at:
+        raise TeamRuleError("This invitation was declined.")
+    if member.is_verified:
+        raise TeamRuleError("You've already confirmed your details.")
+    _set_student_status(member, student_status)
+    member.full_name = full_name.strip()
+    member.answers = answers
+    _mark_verified(member, None)
+
+
+@transaction.atomic
+def accept_invite(coach, *, full_name, password=None, answers=None, student_status=None):
+    """Return the account and whether this invitation created it. A captain also gives their
+    `student_status`."""
     _lock_member(coach)
     if coach.is_verified:
         raise TeamRuleError("This invitation was already accepted.")
     if coach.declined_at:
         raise TeamRuleError("This invitation was declined. Ask the captain to resend it.")
-    ensure_email_available(coach.email, coach.team.season, exclude_team=coach.team)
+    ensure_email_available(
+        coach.email, coach.team.season, exclude_team=coach.team, as_coach=coach.kind == TeamMember.Kind.COACH
+    )
     if password:
         user, created = User.objects.get_or_create(
             email=coach.email, defaults={"password": lambda: make_password(password), "full_name": full_name}
@@ -534,6 +603,8 @@ def accept_invite(coach, *, full_name, password=None, answers=None):
         coach.full_name = full_name
     if answers is not None:
         coach.answers = answers
+    if student_status is not None and coach.kind == TeamMember.Kind.CAPTAIN:
+        _set_student_status(coach, student_status)
     _mark_verified(coach, user)
     return user, created
 
@@ -679,11 +750,11 @@ def set_roster_override(team, override, *, until=None, reason="", actor=None):
 
 
 def check_roster(rules, students):
-    """Enforce team size rules. `students` is [(is_alternate, is_graduate)], coach excluded."""
+    """Enforce team size rules. `students` is [(is_alternate, student_status)], coach excluded."""
     students = list(students)
     competitors = sum(1 for alternate, _ in students if not alternate)
     alternates = len(students) - competitors
-    graduates = sum(1 for _, graduate in students if graduate)
+    graduates = sum(1 for _, status in students if status == TeamMember.StudentStatus.GRADUATE)
     if competitors > rules.max_members:
         raise TeamRuleError(f"A team can have at most {rules.max_members} competitors (members).")
     if alternates > rules.max_alternates:
@@ -695,7 +766,7 @@ def check_roster(rules, students):
 
 
 def roster_flags(team, *, exclude=None, extra=()):
-    flags = [(m.is_alternate, m.is_graduate) for m in team.members.all()
+    flags = [(m.is_alternate, m.student_status) for m in team.members.all()
              if m.kind != TeamMember.Kind.COACH and m.pk != exclude]
     return flags + list(extra)
 
@@ -752,7 +823,7 @@ def coach_rows(user, team):
 
 @transaction.atomic
 def add_member(team, *, full_name, email, presentation_role=None, answers=None,
-               is_alternate=False, is_graduate=False, actor=None, via_join_link=False):
+               is_alternate=False, student_status="", actor=None, via_join_link=False):
     code = team.join_code
     _lock_team(team, actor)
     if via_join_link:
@@ -761,7 +832,7 @@ def add_member(team, *, full_name, email, presentation_role=None, answers=None,
         if not roster_status(team)[0]:
             raise TeamRuleError("This team's roster is closed, so new members can't join right now.")
     email = email.strip().lower()
-    check_roster(team_rules_mod.team_rules(team), roster_flags(team, extra=[(is_alternate, is_graduate)]))
+    check_roster(team_rules_mod.team_rules(team), roster_flags(team, extra=[(is_alternate, student_status)]))
     _check_new_email(team, email)
     member = TeamMember.objects.create(
         team=team,
@@ -771,7 +842,7 @@ def add_member(team, *, full_name, email, presentation_role=None, answers=None,
         presentation_role=presentation_role,
         answers=answers or {},
         is_alternate=is_alternate,
-        is_graduate=is_graduate,
+        student_status=student_status,
     )
     log_event("roster.added", f"Added {member.full_name} ({email}).", team=team, actor=actor)
     if via_join_link:
@@ -781,21 +852,24 @@ def add_member(team, *, full_name, email, presentation_role=None, answers=None,
 
 
 @transaction.atomic
-def update_member(member, *, full_name, email, presentation_role=None, answers=None,
-                  is_alternate=None, is_graduate=None, actor=None):
+def update_member(member, *, full_name, email, presentation_role=KEEP, answers=None,
+                  is_alternate=None, student_status=None, actor=None):
+    """Change a person's details. Arguments left out (None, or KEEP for the role) keep their value."""
     _lock_member(member, actor)
     email = email.strip().lower()
     team = member.team
     if member.kind == TeamMember.Kind.CAPTAIN:
         is_alternate = False  # the captain always competes
     is_alternate = member.is_alternate if is_alternate is None else is_alternate
-    is_graduate = member.is_graduate if is_graduate is None else is_graduate
+    student_status = member.student_status if student_status is None else student_status
+    if presentation_role is KEEP:
+        presentation_role = member.presentation_role
     if member.kind != TeamMember.Kind.COACH and (
-        is_alternate != member.is_alternate or is_graduate != member.is_graduate
+        is_alternate != member.is_alternate or student_status != member.student_status
     ):
         check_roster(
             team_rules_mod.team_rules(team),
-            roster_flags(team, exclude=member.pk, extra=[(is_alternate, is_graduate)]),
+            roster_flags(team, exclude=member.pk, extra=[(is_alternate, student_status)]),
         )
     if email != member.email:
         if member.can_log_in:
@@ -814,9 +888,10 @@ def update_member(member, *, full_name, email, presentation_role=None, answers=N
     if member.kind != TeamMember.Kind.COACH:
         if is_alternate != member.is_alternate:
             changes.append("now an alternate" if is_alternate else "now a competitor")
-        if is_graduate != member.is_graduate:
-            changes.append("graduate student" if is_graduate else "not a graduate student")
-        member.is_alternate, member.is_graduate = is_alternate, is_graduate
+        if student_status != member.student_status:
+            label = TeamMember.StudentStatus(student_status).label.lower() if student_status else "no status"
+            changes.append(f"now {label}")
+        member.is_alternate, member.student_status = is_alternate, student_status
     if answers is not None and answers != member.answers:
         # Labels only: answers may be sensitive and the timeline is visible to Viewers.
         changed = changed_labels(member.answers, answers, custom_fields.person_questions(region=custom_fields.ALL_REGIONS))
@@ -884,7 +959,7 @@ def add_coach(team, *, full_name, email, actor=None):
     _lock_team(team, actor)
     email = email.strip().lower()
     _check_coach_capacity(team_rules_mod.team_rules(team), len(team.active_coaches) + 1)
-    _check_new_email(team, email)
+    _check_new_email(team, email, as_coach=True)
     coach = TeamMember.objects.create(
         team=team, kind=TeamMember.Kind.COACH, full_name=full_name.strip(), email=email
     )
@@ -931,7 +1006,7 @@ def change_coach(team, *, full_name, email, old=None, actor=None):
         _check_coach_capacity(team_rules_mod.team_rules(team), len(team.active_coaches) + 1)
     if old and old.email == email:
         raise TeamRuleError("That's already the coach's email.")
-    _check_new_email(team, email)
+    _check_new_email(team, email, as_coach=True)
     if old:
         old.delete()
     try:
@@ -972,7 +1047,7 @@ def change_captain(team, *, actor, member=None, full_name="", email="", keep_old
     else:
         email = email.strip().lower()
         _check_new_email(team, email)
-        extra = [(False, False)] if (keep_old and old is not None) else []
+        extra = [(False, "")] if (keep_old and old is not None) else []
         check_roster(rules, roster_flags(team, exclude=None if keep_old else getattr(old, "pk", None), extra=extra))
 
     if old is not None:
@@ -1186,7 +1261,9 @@ def apply_transition(team, transition, *, actor, reason="", override=False):
         # Re-activating an archived team: its people must not have joined
         # another team in the meantime.
         for member in team.members.filter(declined_at__isnull=True):
-            ensure_email_available(member.email, team.season, exclude_team=team)
+            ensure_email_available(
+                member.email, team.season, exclude_team=team, as_coach=member.kind == TeamMember.Kind.COACH
+            )
 
     old_state = team.state
     team.state = transition.to_state

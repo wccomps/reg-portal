@@ -30,12 +30,6 @@
   <article>
     <h2>School</h2>
     {% include "_field.html" with field=form.school_name %}
-    {% if form.another_team.is_hidden %}
-      {{ form.another_team }}
-    {% else %}
-      <input type="hidden" name="another_team_shown" value="1">
-      {% include "_field.html" with field=form.another_team %}
-    {% endif %}
     <div class="grid">
       <div>{% include "_field.html" with field=form.school_city %}</div>
       <div>{% include "_field.html" with field=form.school_state %}</div>
@@ -71,7 +65,7 @@
       <p><small>Registering as {{ user.email }}.</small></p>
     {% endif %}
     <div data-captain-only>
-      {% if form.captain_is_graduate %}{% include "_field.html" with field=form.captain_is_graduate %}{% endif %}
+      {% include "_field.html" with field=form.captain_student_status %}
       {% for field in form.captain_question_fields %}{% include "teams/_question.html" %}{% endfor %}
     </div>
   </article>
@@ -97,7 +91,7 @@
   {% if members.max_num or members.total_form_count or members.total_error_count %}
   <article id="members-section">
     <h2 id="members-heading" tabindex="-1">Other team members</h2>
-    <p>Optional at registration. After registering, you can add teammates or share a private join link from Team Info if your roster is open.</p>
+    <p>Optional at registration. Each member gets an email to confirm their place and fill in their own details. After registering, you can add teammates or share a private join link from Team Info if your roster is open.</p>
     {% if members.non_form_errors %}<p class="notice">{{ members.non_form_errors|join:" " }}</p>{% endif %}
     <div id="members-rows">{% for row in members %}{% include "teams/_register_person.html" with title="Team member" %}{% endfor %}</div>
     <template id="members-template">{% include "teams/_register_person.html" with row=members.empty_form title="Team member" %}</template>

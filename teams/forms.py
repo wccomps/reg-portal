@@ -15,8 +15,14 @@ TEAM_MEMBER_EMAIL_MAX_LENGTH = TeamMember._meta.get_field("email").max_length
 
 SCHOOL_REGISTERED = (
     "A team from this school is already registered this season. If you're on that team, "
-    "ask its captain or coach to add you instead of registering again."
+    "ask its captain or coach to add you instead. Schools may register more than one team, "
+    "each with its own captain."
 )
+STUDENT_STATUS_CHOICES = [("", "Choose…"), *TeamMember.StudentStatus.choices]
+
+
+def student_status_field(**kwargs):
+    return forms.ChoiceField(label="Student status", choices=STUDENT_STATUS_CHOICES, **kwargs)
 
 
 def _check_passwords(form):
@@ -49,7 +55,7 @@ class RegistrationForm(forms.Form):
     # The registrant: the captain, or a coach who then invites the captain (below).
     captain_name = forms.CharField(label="Your name", max_length=200)
     captain_email = forms.EmailField(label="Your email", max_length=TEAM_MEMBER_EMAIL_MAX_LENGTH)
-    captain_is_graduate = forms.BooleanField(label="I'm a graduate student", required=False)
+    captain_student_status = student_status_field(required=False)
     password = forms.CharField(
         widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
         help_text=password_validation.password_validators_help_text_html(),
@@ -62,11 +68,6 @@ class RegistrationForm(forms.Form):
     invite_captain_email = forms.EmailField(
         label="Captain's email", max_length=TEAM_MEMBER_EMAIL_MAX_LENGTH, required=False,
         help_text="We'll email them a link to set up their account. You can resend it from your team page.",
-    )
-    another_team = forms.BooleanField(
-        required=False,
-        label="Yes, our school is registering another team",
-        widget=forms.HiddenInput,
     )
 
     def __init__(self, *args, season=None, user=None, open_regions=None, login_url,
@@ -84,8 +85,6 @@ class RegistrationForm(forms.Form):
         self.state_regions = {
             code: region.id for region in self.region_rules for code in region.state_codes
         }
-        if not any(r.max_graduates is not None for r in self.region_rules.values()):
-            del self.fields["captain_is_graduate"]
         # Fields the register page checks live as the user leaves them.
         for name in ("school_name", "captain_email"):
             self.fields[name].widget.attrs["data-check"] = name
@@ -102,6 +101,7 @@ class RegistrationForm(forms.Form):
         self.captain_question_names = custom_fields.add_fields(
             self, self.captain_questions, prefix="captain_", required=not self.as_coach
         )
+        self.fields["captain_student_status"].required = not self.as_coach
 
     @property
     def team_question_fields(self):
@@ -123,7 +123,7 @@ class RegistrationForm(forms.Form):
 
     def clean_captain_email(self):
         email = self.cleaned_data["captain_email"].strip().lower()
-        problem = services.email_problem(email, self.season, as_captain=True)
+        problem = services.email_problem(email, self.season, as_captain=True, as_coach=self.as_coach)
         if problem == services.ACCOUNT_EXISTS:
             raise forms.ValidationError(
                 format_html(
@@ -146,31 +146,23 @@ class RegistrationForm(forms.Form):
     def clean(self):
         data = super().clean()
         if self.user is not None:
-            problem = services.email_problem(self.user.email, self.season)
+            problem = services.email_problem(self.user.email, self.season, as_coach=self.as_coach)
             if problem:
-                self.add_error(None, "Your account is already on a team this season.")
-        school = data.get("school_name")
-        region = data.get("region")
-        rules = self.region_rules.get(region)
-        one_team = rules and rules.one_team_per_school
-        if school and (one_team or not data.get("another_team")) and services.school_registered(school, self.season):
-            if one_team:
-                self.add_error(
-                    "school_name",
-                    f"{region} allows one team per school, and a team from this school is already "
-                    "registered. Ask its captain or coach to add you instead.",
-                )
-            else:
-                # A warning the user can acknowledge: schools may field several teams.
-                self.fields["another_team"].widget = forms.CheckboxInput()
-                self.add_error("school_name", SCHOOL_REGISTERED)
+                self.add_error(None, f"Your account can't register this team. {problem}")
+        rules = self.region_rules.get(data.get("region"))
+        if rules and not self.as_coach and self.captain_email_value:
+            problem = services.school_email_problem(rules, self.captain_email_value)
+            if problem:
+                self.add_error("captain_email" if self.user is None else None, problem)
         if self.as_coach:
             for name in ("invite_captain_name", "invite_captain_email"):
                 if not data.get(name):
                     self.add_error(name, "Enter the team captain's name and email.")
             invited = data.get("invite_captain_email", "").strip().lower()
             if invited:
-                problem = services.email_problem(invited, self.season)
+                problem = services.email_problem(invited, self.season) or (
+                    rules and services.school_email_problem(rules, invited)
+                )
                 if problem:
                     self.add_error("invite_captain_email", problem)
                 elif invited == (self.captain_email_value or "").lower():
@@ -203,24 +195,30 @@ class MemberForm(_PersonRowForm):
         queryset=PresentationRole.objects.all(), required=False, label="Presentation role"
     )
     is_alternate = forms.BooleanField(label="Alternate", required=False)
-    is_graduate = forms.BooleanField(label="Graduate student", required=False)
+    student_status = student_status_field(required=False)
 
     def __init__(self, *args, require=False, questions=None, answers=None,
-                 show_alternate=False, show_graduate=False, **kwargs):
+                 show_alternate=False, show_status=False, contact_only=False, **kwargs):
+        """`contact_only`: just the name, email and alternate, for adding someone else. They
+        give their own status and answers from their verification link."""
         super().__init__(*args, **kwargs)
         if not show_alternate:
             del self.fields["is_alternate"]
-        if not show_graduate:
-            del self.fields["is_graduate"]
-        if not PresentationRole.objects.exists():
+        if contact_only or not show_status:
+            del self.fields["student_status"]
+        if contact_only or not PresentationRole.objects.exists():
             del self.fields["presentation_role"]
         self.require = require
         if require:
             self.fields["full_name"].required = True
             self.fields["email"].required = True
+            if "student_status" in self.fields:
+                self.fields["student_status"].required = True
         # Registration questions for this person. Required ones are enforced in
         # clean(), so blank optional rows on the register page stay valid.
-        if questions is None:
+        if contact_only:
+            questions = []
+        elif questions is None:
             raise TypeError("Pass the questions for the team's region.")
         self.questions = questions
         self.answers = answers or {}
@@ -239,11 +237,11 @@ class MemberForm(_PersonRowForm):
 
     @property
     def details(self):
-        """Name, email and role, for services.add_member / update_member."""
-        details = {k: self.cleaned_data.get(k) for k in ("full_name", "email", "presentation_role")}
-        for flag in ("is_alternate", "is_graduate"):
-            if flag in self.fields:
-                details[flag] = self.cleaned_data.get(flag, False)
+        """The fields this form shows, for services.add_member / update_member."""
+        details = {k: self.cleaned_data.get(k) for k in ("full_name", "email")}
+        for name in ("presentation_role", "is_alternate", "student_status"):
+            if name in self.fields:
+                details[name] = self.cleaned_data.get(name)
         return details
 
     @property
@@ -269,16 +267,21 @@ class RegistrationCoachForm(_PersonRowForm):
     )
 
 
-def check_member_emails(form, *formsets):
-    """Per-row errors for coach and member emails: taken this season, or repeated on the form."""
+def check_member_emails(form, coaches, members):
+    """Per-row errors for coach and member emails: taken this season, not a school email
+    where the region requires one, or repeated on the form."""
     seen = {form.captain_email_value}
+    rules = form.region_rules.get(form.cleaned_data.get("region"))
     ok = True
-    for member in chain.from_iterable(formsets):
+    for member in chain(coaches, members):
         value = member.cleaned_data.get("email")
         if not value:
             continue
         email = value.strip().lower()
-        problem = services.email_problem(email, form.season)
+        as_coach = isinstance(member, RegistrationCoachForm)
+        problem = services.email_problem(email, form.season, as_coach=as_coach)
+        if not problem and rules and not as_coach:
+            problem = services.school_email_problem(rules, email)
         if problem:
             member.add_error("email", forms.ValidationError(problem, code="registration_email_conflict"))
             ok = False
@@ -306,12 +309,17 @@ class AcceptInviteForm(forms.Form):
         label="Confirm password", widget=forms.PasswordInput(attrs={"autocomplete": "new-password"})
     )
 
-    def __init__(self, *args, region, needs_password=True, answers=None, kind="coach", **kwargs):
+    student_status = student_status_field()
+    field_order = ["full_name", "student_status", "password", "password_confirm"]
+
+    def __init__(self, *args, region, needs_password=True, answers=None, kind="coach", ask_status=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.needs_password = needs_password
         if not needs_password:
             del self.fields["password"]
             del self.fields["password_confirm"]
+        if not ask_status:
+            del self.fields["student_status"]
         self.questions = custom_fields.person_questions(kind, region=region)
         self.answers = answers or {}
         custom_fields.add_fields(self, self.questions, self.answers, required=True)

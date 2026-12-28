@@ -572,7 +572,7 @@ class CsvToolTests(TestCase):
 
         season = Season.current()
         text = (
-            "season,region,registration_opens,registration_closes,roster_deadline,max_competitors,one_team_per_school\n"
+            "season,region,registration_opens,registration_closes,roster_deadline,max_competitors,require_school_email\n"
             f"{season.code},Pacific Rim,2026-12-15,2027-03-19,,10,no\n"
             f"{season.code},nowhere,,,,,\n"
         )
@@ -582,7 +582,7 @@ class CsvToolTests(TestCase):
         s = RegionSchedule.objects.get(season=season, region__code="pacific-rim")
         self.assertEqual(timezone.localtime(s.registration_closes).strftime("%Y-%m-%d %H:%M"), "2027-03-19 23:59")
         self.assertEqual(timezone.localtime(s.registration_opens).strftime("%H:%M"), "00:00")
-        self.assertEqual((s.max_members, s.one_team_per_school, s.roster_deadline), (10, False, None))
+        self.assertEqual((s.max_members, s.require_school_email, s.roster_deadline), (10, False, None))
         self.assertIn("pacific-rim", self.export("regionschedule"))
 
     def test_organizer_only_edits_own_region_schedule(self):

@@ -129,16 +129,11 @@ def register(request, code=None):
         data, season=season, user=user, open_regions=open_regions, initial=initial, login_url=login_url,
         question_region=question_region,
     )
-    if data is not None and "another_team_shown" in data:
-        form.fields["another_team"].widget = django_forms.CheckboxInput()
     members = MemberFormSet(
         data,
         prefix="members",
-        form_kwargs={
-            "questions": custom_fields.person_questions("member", region=question_region),
-            "show_alternate": any(r.max_alternates for r in all_rules),
-            "show_graduate": any(r.max_graduates is not None for r in all_rules),
-        },
+        # Name and email only: each member gives the rest from their verification link.
+        form_kwargs={"contact_only": True, "show_alternate": any(r.max_alternates for r in all_rules)},
     )
     coaches = CoachFormSet(data, prefix="coaches")
     if data is not None and coaches.management_form.is_valid() and coaches.total_form_count() < max_coaches:
@@ -175,14 +170,13 @@ def register(request, code=None):
             coaches=coach_rows,
             password=data.get("password"),
             members=tuple(
-                (m.cleaned_data["full_name"], m.cleaned_data["email"],
-                 m.cleaned_data.get("presentation_role"), m.collected_answers,
-                 m.cleaned_data.get("is_alternate", False), m.cleaned_data.get("is_graduate", False))
+                (m.cleaned_data["full_name"], m.cleaned_data["email"], None, {},
+                 m.cleaned_data.get("is_alternate", False))
                 for m in members
                 if not m.is_blank
             ),
             team_answers=form.team_answers,
-            captain_is_graduate=data.get("captain_is_graduate", False),
+            captain_student_status="" if form.as_coach else data["captain_student_status"],
             captain_answers=form.captain_answers,
         )
         try:
@@ -258,6 +252,7 @@ def register_check(request):
             value,
             season,
             as_captain=field == "captain_email",
+            as_coach=field == "coach_email",
             user=request.user if request.user.is_authenticated else None,
         )
         if problem:
@@ -273,6 +268,8 @@ def verify(request, token):
     if member.kind == TeamMember.Kind.COACH and member.user is None:
         # A coach without an account needs to set a password first.
         return redirect("teams:invite", token)
+    if services.needs_details(member):
+        return _confirm_details(request, member)
     try:
         services.mark_verified(member, member.user)
     except TeamRuleError:
@@ -281,6 +278,27 @@ def verify(request, token):
     if request.user.is_authenticated:
         return redirect(f"{reverse('teams:dashboard')}?team={member.team.team_id}")
     return redirect("accounts:login")
+
+
+def _confirm_details(request, member):
+    """A team member someone else added gives their own details, which verifies their email."""
+    team = member.team
+    form = AcceptInviteForm(
+        request.POST or None, needs_password=False, kind="member", ask_status=True, region=team.region_id,
+        initial={"full_name": member.full_name, "student_status": member.student_status},
+        answers=member.answers,
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.confirm_member_details(
+                member, full_name=form.cleaned_data["full_name"],
+                student_status=form.cleaned_data["student_status"], answers=form.collected_answers,
+            )
+        except TeamRuleError as exc:
+            form.add_error(None, str(exc))
+        else:
+            return render(request, "teams/join_done.html", {"team": team, "member": member})
+    return render(request, "teams/confirm_details.html", {"team": team, "member": member, "form": form})
 
 
 def invite(request, token):
@@ -302,6 +320,7 @@ def invite(request, token):
         initial={"full_name": coach.full_name},
         answers=coach.answers,
         kind="member" if is_captain else "coach",
+        ask_status=is_captain,
         region=team.region_id,
     )
     if request.method == "POST":
@@ -316,6 +335,7 @@ def invite(request, token):
                     full_name=form.cleaned_data["full_name"],
                     password=form.cleaned_data.get("password"),
                     answers=form.collected_answers,
+                    student_status=form.cleaned_data.get("student_status"),
                 )
                 if created:
                     login(request, user, backend="accounts.backends.LocalBackend")
@@ -462,15 +482,11 @@ def _roster_team(request, team_id):
 @login_required
 def member_add(request, team_id):
     team = _roster_team(request, team_id)
-    form = RequiredMemberForm(
-        request.POST or None, questions=custom_fields.person_questions("member", region=team.region_id),
-        **flag_kwargs(team),
-    )
+    # They give their status and answers from their verification link.
+    form = RequiredMemberForm(request.POST or None, contact_only=True, **flag_kwargs(team))
     if request.method == "POST" and form.is_valid():
         try:
-            services.add_member(
-                team, actor=request.user, answers=form.collected_answers, **form.details
-            )
+            services.add_member(team, actor=request.user, **form.details)
         except TeamRuleError as exc:
             form.add_error(None, str(exc))
         else:
@@ -483,15 +499,12 @@ def member_add(request, team_id):
 
 
 def flag_kwargs(team, member=None):
-    """Which roster checkboxes (alternate, graduate) a member form shows for this team."""
+    """Whether a member form for this team shows the alternate checkbox and student status."""
     rules = team_rules_mod.team_rules(team)
     if member is not None and member.kind == TeamMember.Kind.COACH:
         return {}
     captain = member is not None and member.kind == TeamMember.Kind.CAPTAIN
-    return {
-        "show_alternate": bool(rules.max_alternates) and not captain,
-        "show_graduate": rules.max_graduates is not None,
-    }
+    return {"show_alternate": bool(rules.max_alternates) and not captain, "show_status": True}
 
 
 @login_required
@@ -503,7 +516,7 @@ def member_edit(request, team_id, member_id):
         "email": member.email,
         "presentation_role": member.presentation_role,
         "is_alternate": member.is_alternate,
-        "is_graduate": member.is_graduate,
+        "student_status": member.student_status,
     }
     form = RequiredMemberForm(
         request.POST or None,
@@ -512,6 +525,8 @@ def member_edit(request, team_id, member_id):
         answers=member.answers,
         **flag_kwargs(team, member),
     )
+    if "student_status" in form.fields and not member.student_status:
+        form.fields["student_status"].required = False  # they haven't confirmed their details yet
     if member.can_log_in:
         form.fields["email"].disabled = True
     if member.kind == TeamMember.Kind.COACH:

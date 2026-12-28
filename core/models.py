@@ -1,3 +1,4 @@
+import re
 from datetime import date
 from pathlib import Path
 
@@ -554,7 +555,13 @@ class RegionSchedule(models.Model):
     max_graduates = models.PositiveIntegerField(
         "Max graduate students", null=True, blank=True, help_text="Across competitors and alternates."
     )
-    one_team_per_school = models.BooleanField(null=True, blank=True)
+    require_school_email = models.BooleanField(
+        "Require school emails",
+        null=True,
+        blank=True,
+        help_text="Students' emails must match the school email domains in the portal settings. "
+        "Coaches can use any email. Blank: the portal default.",
+    )
     min_coaches = models.PositiveIntegerField(
         null=True, blank=True, help_text="0 makes coaches optional."
     )
@@ -584,6 +591,10 @@ def default_privacy_policy():
     return (Path(__file__).parent / "defaults" / "privacy_policy.md").read_text()
 
 
+# A domain or a pattern like *.edu: letters, digits, hyphens, dots and *.
+SCHOOL_DOMAIN = re.compile(r"[a-z0-9*]([a-z0-9*-]*[a-z0-9*])?(\.[a-z0-9*]([a-z0-9*-]*[a-z0-9*])?)+")
+
+
 class PortalSettings(models.Model):
     """Singleton for settings admins change without a deploy."""
 
@@ -600,10 +611,19 @@ class PortalSettings(models.Model):
         default=2,
         null=True,
         blank=True,
-        help_text="Across competitors and alternates. Blank means no limit (and no graduate checkbox).",
+        help_text="Across competitors and alternates. Blank means no limit.",
     )
-    one_team_per_school = models.BooleanField(
-        default=True, help_text="Otherwise a school can register more teams after a warning."
+    require_school_email = models.BooleanField(
+        "Require school emails",
+        default=False,
+        help_text="Default for every region: students' emails must match the domains below. "
+        "Coaches can use any email.",
+    )
+    school_email_domains = models.TextField(
+        blank=True,
+        default="*.edu",
+        help_text="Domains that count as school emails, separated by spaces or new lines. "
+        "* matches anything, e.g. *.edu or *.k12.ca.us.",
     )
     min_coaches = models.PositiveIntegerField(default=1, help_text="0 makes coaches optional.")
     max_coaches = models.PositiveIntegerField(default=2)
@@ -669,6 +689,13 @@ class PortalSettings(models.Model):
 
         from django.http.request import validate_host
 
+        bad = [d for d in self.school_email_patterns if not SCHOOL_DOMAIN.fullmatch(d)]
+        if bad:
+            raise ValidationError({"school_email_domains": f"Not a domain: {', '.join(bad)}. Use e.g. *.edu."})
+        self.school_email_domains = "\n".join(self.school_email_patterns)
+        if self.require_school_email and not self.school_email_patterns:
+            raise ValidationError({"school_email_domains": "List at least one domain to require school emails."})
+
         self.base_url = self.base_url.strip().rstrip("/")
         if not self.base_url:
             return
@@ -678,6 +705,10 @@ class PortalSettings(models.Model):
         if not validate_host(parts.hostname or "", settings.ALLOWED_HOSTS):
             raise ValidationError({"base_url": f"The portal doesn't answer on {parts.hostname}. Allowed hostnames: "
                                                f"{', '.join(settings.ALLOWED_HOSTS)} (DJANGO_ALLOWED_HOSTS)."})
+
+    @property
+    def school_email_patterns(self):
+        return tuple(dict.fromkeys(self.school_email_domains.lower().split()))
 
     @classmethod
     def load(cls):

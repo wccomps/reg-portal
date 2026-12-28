@@ -99,7 +99,7 @@ class RegionScheduleCsv(CsvSpec):
         ("max_competitors", "Number including the captain, or blank."),
         ("max_alternates", "Number, or blank."),
         ("max_graduates", "Number, or blank."),
-        ("one_team_per_school", "yes, no, or blank for the default."),
+        ("require_school_email", "yes, no, or blank for the default."),
         ("min_coaches", "Number (0 makes coaches optional), or blank."),
         ("max_coaches", "Number, or blank."),
     ]
@@ -120,7 +120,7 @@ class RegionScheduleCsv(CsvSpec):
             "max_competitors": s.max_members if s.max_members is not None else "",
             "max_alternates": s.max_alternates if s.max_alternates is not None else "",
             "max_graduates": s.max_graduates if s.max_graduates is not None else "",
-            "one_team_per_school": fmt_bool(s.one_team_per_school),
+            "require_school_email": fmt_bool(s.require_school_email),
             "min_coaches": s.min_coaches if s.min_coaches is not None else "",
             "max_coaches": s.max_coaches if s.max_coaches is not None else "",
         }
@@ -144,8 +144,8 @@ class RegionScheduleCsv(CsvSpec):
         schedule.max_members = number(row.get("max_competitors"), column="max_competitors")
         schedule.max_alternates = number(row.get("max_alternates"), column="max_alternates")
         schedule.max_graduates = number(row.get("max_graduates"), column="max_graduates")
-        schedule.one_team_per_school = yes_no(
-            row.get("one_team_per_school"), column="one_team_per_school", allow_blank=True
+        schedule.require_school_email = yes_no(
+            row.get("require_school_email"), column="require_school_email", allow_blank=True
         )
         schedule.min_coaches = number(row.get("min_coaches"), column="min_coaches")
         schedule.max_coaches = number(row.get("max_coaches"), column="max_coaches")

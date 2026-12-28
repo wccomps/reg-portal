@@ -9,11 +9,6 @@
     <div>{% include "_field.html" with field=row.email %}</div>
   </div>
   {% if row.presentation_role %}{% include "_field.html" with field=row.presentation_role %}{% endif %}
-  {% if row.is_alternate or row.is_graduate %}
-  <div class="grid">
-    {% if row.is_alternate %}<div>{% include "_field.html" with field=row.is_alternate %}</div>{% endif %}
-    {% if row.is_graduate %}<div>{% include "_field.html" with field=row.is_graduate %}</div>{% endif %}
-  </div>
-  {% endif %}
+  {% if row.is_alternate %}{% include "_field.html" with field=row.is_alternate %}{% endif %}
   {% for field in row.question_fields %}{% include "teams/_question.html" %}{% endfor %}
 </section>

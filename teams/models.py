@@ -111,12 +111,18 @@ class TeamMember(AnswersMixin, models.Model):
         CAPTAIN = "captain", "Captain"
         MEMBER = "member", "Member"
 
+    class StudentStatus(models.TextChoices):
+        UNDERGRADUATE = "undergraduate", "Undergraduate student"
+        GRADUATE = "graduate", "Graduate student"
+        PART_TIME = "part_time", "Part-time student"
+
     team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="members")
     kind = models.CharField(max_length=10, choices=Kind.choices)
     full_name = models.CharField(max_length=200)
     email = models.EmailField()
     is_alternate = models.BooleanField("Alternate", default=False)
-    is_graduate = models.BooleanField("Graduate student", default=False)
+    # Blank for coaches, and for members who haven't confirmed their details yet.
+    student_status = models.CharField(max_length=20, choices=StudentStatus.choices, blank=True, default="")
     presentation_role = models.ForeignKey(
         "core.PresentationRole", on_delete=models.SET_NULL, null=True, blank=True
     )
@@ -153,6 +159,10 @@ class TeamMember(AnswersMixin, models.Model):
     @property
     def is_verified(self):
         return self.email_verified_at is not None
+
+    @property
+    def is_graduate(self):
+        return self.student_status == self.StudentStatus.GRADUATE
 
     @property
     def can_log_in(self):
