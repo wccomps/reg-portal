@@ -17,8 +17,8 @@
     <div>
       <h2>{% if can_view_submissions %}<a href="{% url 'competitions:team_detail' team.team_id competition.pk %}"><span class="entered">{{ competition.name }}</span></a>{% else %}<span class="entered">{{ competition.name }}</span>{% endif %}</h2>
       <p class="muted">{{ competition.category|default:"Competition" }}</p>
-      {% if competition.total and competition.deadline %}
-      <p><strong>Submission deadline:</strong> <time datetime="{{ competition.deadline|date:'c' }}">{{ competition.deadline|date:"M j, Y g:i A T" }}</time></p>
+      {% if competition.total and competition.due %}
+      <p><strong>Submission deadline:</strong> <time datetime="{{ competition.due|date:'c' }}">{{ competition.due|date:"M j, Y g:i A T" }}</time></p>
       {% endif %}
     </div>
     <div>

@@ -1319,3 +1319,65 @@ class EveryRegionDocumentTests(DocumentCase):
         self.assertFalse(form.is_valid())
         self.assertIn("Western still ask", str(form.errors["regions"]))
         self.assertTrue(DocumentTypeForm({**data, "regions": [west().pk, other.pk]}, instance=ours).is_valid())
+
+
+class NarrowAndDeleteTypeTests(DocumentCase):
+    """A type for every region was requested automatically, so it can be narrowed or deleted."""
+
+    def setUp(self):
+        super().setUp()
+        with self.captureOnCommitCallbacks(execute=True):
+            self.waiver = DocumentType.objects.create(name="Waiver")
+        self.other, self.third = [s.region for s in RegionSchedule.objects.filter(season=self.season)
+                                  .exclude(region=west()).select_related("region")[:2]]
+        self.admin = staff_user("admin@wccomps.org", "circus-admins")
+
+    def request_in(self, region, season=None):
+        return DocumentRequirement.objects.filter(
+            doc_type=self.waiver, schedule__region=region, schedule__season=season or self.season).first()
+
+    def uploaded_to(self, requirement):
+        return Document.objects.create(
+            team=self.team, member=self.ana, doc_type=self.waiver, requirement=requirement, file=pdf(),
+            original_name="waiver.pdf", size=len(PDF), sha256="0" * 64, uploaded_via=Document.Via.TEAM)
+
+    def test_narrowing_an_every_region_type_takes_back_its_requests(self):
+        past = Season.objects.create(name="Past season", code="S20")  # its schedules ask for it too
+        self.assertIsNotNone(self.request_in(self.other, past))
+        self.uploaded_to(self.request_in(self.third))
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse("admin:documents_documenttype_change", args=[self.waiver.pk]), {
+            "name": "Waiver", "regions": [west().pk], "instructions": "", "applies_to": "person",
+            "include_alternates": "on", "max_size_mb": 10, "active": "on", "order": 0,
+        }, follow=True)
+        self.assertEqual(self.waiver.region_ids, {west().pk})
+        self.assertIsNotNone(self.request_in(west()))
+        self.assertIsNone(self.request_in(self.other))
+        self.assertIsNotNone(self.request_in(self.third))  # a team there has uploaded one
+        self.assertIsNotNone(self.request_in(self.other, past))  # past seasons keep theirs
+        self.assertContains(response, f"{self.third.name} still ask for it")
+
+    def test_a_region_chose_to_ask_for_a_regional_type(self):
+        from .admin import DocumentTypeForm
+
+        self.waiver.regions.set([west(), self.other])
+        data = {"name": "Waiver", "instructions": "", "applies_to": "person", "max_size_mb": 10, "order": 0,
+                "active": "on"}
+        form = DocumentTypeForm({**data, "regions": [west().pk]}, instance=self.waiver)
+        self.assertFalse(form.is_valid())  # other's request isn't automatic any more
+        self.assertIn("still ask for it", str(form.errors["regions"]))
+        self.assertIn(self.other.name, str(form.errors["regions"]))
+
+    def test_deleting_a_type_nobody_uploaded_removes_its_requests(self):
+        self.client.force_login(self.admin)
+        self.client.post(reverse("admin:documents_documenttype_delete", args=[self.waiver.pk]), {"post": "yes"})
+        self.assertFalse(DocumentType.objects.filter(pk=self.waiver.pk).exists())
+        self.assertFalse(DocumentRequirement.objects.filter(doc_type_id=self.waiver.pk).exists())
+
+    def test_a_type_with_uploads_cant_be_deleted(self):
+        self.uploaded_to(self.request_in(west()))
+        self.client.force_login(self.admin)
+        page = self.client.get(reverse("admin:documents_documenttype_delete", args=[self.waiver.pk]))
+        self.assertContains(page, "protected")
+        self.client.post(reverse("admin:documents_documenttype_delete", args=[self.waiver.pk]), {"post": "yes"})
+        self.assertTrue(DocumentType.objects.filter(pk=self.waiver.pk).exists())

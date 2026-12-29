@@ -200,7 +200,7 @@ class DocumentRequirement(models.Model):
         verbose_name="region schedule",
     )
     doc_type = models.ForeignKey(
-        DocumentType, on_delete=models.PROTECT, related_name="requirements", verbose_name="document"
+        DocumentType, on_delete=models.CASCADE, related_name="requirements", verbose_name="document"
     )
     required = models.BooleanField(default=True, help_text="Untick to ask for it as optional.")
     due_by_registration = models.BooleanField(

@@ -355,7 +355,8 @@ class EventCategory(models.Model):
 
 class EventQuerySet(models.QuerySet):
     def published(self):
-        return self.filter(is_published=True)
+        """Public: published, and for a competition's entry, the competition isn't a draft."""
+        return self.filter(is_published=True).exclude(competition__status="draft")
 
     def upcoming(self, now=None):
         """Events that haven't finished yet (multi-day events stay while running)."""
@@ -376,6 +377,7 @@ class Event(models.Model):
 
     A competition's own entry (event.competition) takes its title, dates, category and
     regions from the competition; only the public text, link and visibility are set here.
+    It stays off the public calendar while the competition is a draft.
     """
 
     title = models.CharField(max_length=200)
@@ -425,6 +427,12 @@ class Event(models.Model):
             return self.competition
         except ObjectDoesNotExist:
             return None
+
+    @property
+    def is_public(self):
+        """See EventQuerySet.published."""
+        competition = self.linked_competition
+        return self.is_published and (competition is None or competition.visible_to_teams)
 
     @property
     def is_multi_day(self):

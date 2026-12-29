@@ -126,7 +126,8 @@ class EligibilityTests(CompetitionTestCase):
              (other, "Zulu report", "done"), (other, "Alpha appendix", "optional")],
         )
         slot_ids = {self.report.pk, self.slides.pk, other_report.pk, other_optional.pk}
-        with self.assertNumQueries(1):
+        # Two: the slots, and Practice's deadline (blank, so the team's region close).
+        with self.assertNumQueries(2):
             selected = document_services.submission_items(team, iter([other, self.competition]), slot_ids)
         self.assertEqual([item.key for item in selected],
                          [f"slot:{other_report.pk}", f"slot:{other_optional.pk}", f"slot:{self.report.pk}"])
@@ -211,6 +212,30 @@ class SubmitTests(CompetitionTestCase):
         staff = self.submit(actor=west_organizer(), ai_used=None)
         self.assertEqual(staff.uploaded_via, Submission.Via.STAFF)
         self.assertTrue(staff.is_late)
+
+    def test_blank_deadline_is_the_regions_registration_close(self):
+        from core.models import RegionSchedule
+
+        schedule = RegionSchedule.objects.get(season=self.season, region=self.team.region)
+        closes = timezone.now() + timedelta(days=3)
+        RegionSchedule.objects.filter(pk=schedule.pk).update(registration_closes=closes)
+        self.competition.deadline = None
+        self.competition.save()
+        self.assertEqual(self.competition.deadline_for(self.team), closes)
+        self.client.force_login(self.captain)
+        due = localize(timezone.localtime(closes).date().strftime("%b %-d"))
+        for page in (reverse("competitions:team_list", args=[self.team.team_id]),
+                     reverse("competitions:team_detail", args=[self.team.team_id, self.competition.pk]),
+                     reverse("teams:dashboard")):
+            self.assertContains(self.client.get(page), due, msg_prefix=page)
+        self.assertFalse(self.submit().is_late)
+
+        RegionSchedule.objects.filter(pk=schedule.pk).update(registration_closes=timezone.now() - timedelta(hours=1))
+        with self.assertRaisesRegex(PermissionDenied, "deadline has passed"):
+            self.submit()
+        self.competition.deadline = timezone.now() + timedelta(days=1)  # its own deadline wins
+        self.competition.save()
+        self.assertFalse(self.submit().is_late)
 
     def test_not_open_yet_and_archived(self):
         self.competition.submissions_open_at = timezone.now() + timedelta(hours=1)
@@ -742,7 +767,7 @@ class CalendarTests(CompetitionTestCase):
         self.competition.starts_at = timezone.now() + timedelta(days=30)
         self.competition.save()
         event = services.sync_calendar(self.competition, create=True)
-        self.assertFalse(event.is_published)
+        self.assertTrue(event.is_public)  # the competition is published
         self.assertEqual((event.title, event.category, list(event.regions.all())),
                          ("Western Regional", regional, [self.west]))
         self.competition.name = "WRCCDC Regionals"
@@ -763,7 +788,7 @@ class CalendarTests(CompetitionTestCase):
         self.assertNotContains(page, 'name="title"')
         self.assertContains(page, 'name="summary"')
 
-    def test_new_competition_in_admin_gets_an_unpublished_calendar_entry(self):
+    def test_new_competition_in_admin_gets_a_calendar_entry_public_once_published(self):
         self.client.force_login(west_organizer())
         self.client.post(reverse("admin:competitions_competition_add"), {
             "name": "West Invitational 9", "season": self.season.pk, "status": "draft",
@@ -775,8 +800,34 @@ class CalendarTests(CompetitionTestCase):
         })
         created = Competition.objects.get(name="West Invitational 9")
         self.assertIsNotNone(created.calendar_event)
-        self.assertFalse(created.calendar_event.is_published)
+        self.assertFalse(created.calendar_event.is_public)  # a draft
         self.assertEqual(created.calendar_event.category.name, "Invitational")
+        created.status = Competition.Status.PUBLISHED
+        created.save()
+        created.calendar_event.refresh_from_db()
+        self.assertTrue(created.calendar_event.is_public)
+
+    def test_a_draft_competition_stays_off_the_public_calendar(self):
+        from core.models import Event
+
+        self.competition.starts_at = timezone.now() + timedelta(days=30)
+        self.competition.status = Competition.Status.DRAFT
+        self.competition.save()
+        event = services.sync_calendar(self.competition, create=True)
+        event.is_published = True  # as ticked on the event, in its admin list or by CSV
+        event.save()
+        hidden = [self.client.get(reverse("event_list")), self.client.get(reverse("events_ics"))]
+        for page in hidden:
+            self.assertNotContains(page, "Western Regional")
+        self.assertEqual(self.client.get(reverse("event_detail", args=[event.pk])).status_code, 404)
+        self.assertFalse(Event.objects.published().filter(pk=event.pk).exists())
+
+        self.competition.status = Competition.Status.PUBLISHED
+        self.competition.save()
+        self.assertContains(self.client.get(reverse("event_list")), "Western Regional")
+        event.is_published = False  # a published competition's entry can still be hidden
+        event.save()
+        self.assertNotContains(self.client.get(reverse("event_list")), "Western Regional")
 
 
 class ReviewFixTests(TreeCase):

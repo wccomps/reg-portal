@@ -143,6 +143,7 @@ class CalendarFeedTests(FeedTestCase):
         regional = make("WRCCDC Regionals", datetime(2027, 3, 13, tzinfo=PACIFIC), regions=[self.west])
         Competition.objects.filter(name="National CCDC").update(calendar_event=national)
         Competition.objects.filter(name="WRCCDC Regionals").update(calendar_event=regional)
+        Competition.objects.update(status=Competition.Status.PUBLISHED)  # seeded as drafts
         west = [e["SUMMARY"] for e in vevents(self.ics(region="western"))]
         self.assertEqual(west, ["WRCCDC Regionals", "National CCDC"])
         self.assertEqual([e["SUMMARY"] for e in vevents(self.ics(region="northeast"))], [])

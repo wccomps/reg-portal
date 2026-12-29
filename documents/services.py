@@ -98,6 +98,22 @@ def request_global_types(*, schedule=None, doc_type=None):
     return len(missing)
 
 
+def withdraw_type(doc_type, keep_region_ids):
+    """A type for every region now only for some: take back the automatic requests elsewhere.
+
+    Only in the current and open seasons, as request_global_types adds them. A request a team has
+    already uploaded to stays, for its region to remove. Returns (removed, names of regions kept)."""
+    from core.models import RegionSchedule
+
+    schedules = RegionSchedule.objects.filter(Q(season__is_current=True) | Q(season__registration_open=True))
+    elsewhere = (DocumentRequirement.objects.filter(doc_type=doc_type, schedule__in=schedules)
+                 .exclude(schedule__region_id__in=keep_region_ids))
+    used = elsewhere.filter(documents__isnull=False).distinct()
+    kept = sorted(set(used.values_list("schedule__region__name", flat=True)))
+    _, counts = elsewhere.exclude(pk__in=used.values("pk")).delete()
+    return counts.get(DocumentRequirement._meta.label, 0), kept
+
+
 def _requirements_for(team, *, member=None):
     left = Document.objects.filter(team=team, requirement__isnull=False)
     if member is not None:
@@ -537,16 +553,17 @@ def submission_items(team, competitions=None, slot_ids=None):
         if not slots:
             continue
         link = reverse("competitions:team_detail", args=[team.team_id, competition.pk])
+        deadline = competition.deadline_for(team)
         for slot_id, name, required, uploaded in slots:
             note = ""
             if uploaded:
                 state = "done"
-            elif competition.is_late(now):
+            elif deadline and now >= deadline:
                 state = "overdue"
-                note = competition.window(now)[1]
+                note = competition.window(team, now)[1]
             else:
                 state = "missing" if required else "optional"
-            items.append(DueItem(competition, name, "", competition.deadline, state, link, note,
+            items.append(DueItem(competition, name, "", deadline, state, link, note,
                                  None, "submission", f"slot:{slot_id}"))
     return items
 

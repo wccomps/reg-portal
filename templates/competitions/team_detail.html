@@ -20,7 +20,7 @@
   {% endif %}
   {% if upload_error %}{% include "uploads/_error.html" with target_error=upload_error only %}{% endif %}
   {% if statuses %}
-  {% if competition.deadline %}
+  {% if deadline %}
   <p class="muted prose">{% if competition.late_policy == "block" %}Teams can't upload at or after the deadline.{% elif competition.late_policy == "penalty" %}Uploads at or after the deadline are marked late and incur a penalty: {{ competition.late_penalty }}{% else %}Uploads at or after the deadline are accepted and marked late.{% endif %}</p>
   {% endif %}
   {% if window_message %}<p class="notice">{{ window_message }}</p>{% endif %}
