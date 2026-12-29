@@ -144,7 +144,8 @@ def team_detail(request, team_id, pk):
     elif failed_form is not None:
         upload_error = ("Choose a submission item on this page and select your file again." if statuses
                         else "There are no submission items available.")
-    dates = [("Submission deadline", competition.deadline)] if statuses else []
+    deadline = competition.deadline_for(team)
+    dates = [("Submission deadline", deadline)] if statuses else []
     dates.extend((label, date) for label, date in (
         ("Submissions open", competition.submissions_open_at if statuses else None),
         ("Competition starts", competition.starts_at),
@@ -156,6 +157,7 @@ def team_detail(request, team_id, pk):
         "instructions": render_markdown(competition.instructions) if statuses else "",
         "statuses": statuses,
         "dates": dates,
+        "deadline": deadline,
         "required": any(s.slot.required for s in statuses),
         "missing": [s.slot for s in statuses if s.slot.required and not s.done],
         "can_submit": can_submit,

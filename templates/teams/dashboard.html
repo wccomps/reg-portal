@@ -108,7 +108,7 @@
       {% for c in competitions %}
       <li>
         <a href="{% url 'competitions:team_detail' team.team_id c.pk %}">{{ c.name }}</a>
-        <span class="muted">{% if c.total %}{{ c.uploaded }} of {{ c.total }} uploaded{% if c.deadline %} · due {{ c.deadline|date:"M j, g:i A T" }}{% endif %}{% else %}No files to upload{% endif %}</span>
+        <span class="muted">{% if c.total %}{{ c.uploaded }} of {{ c.total }} uploaded{% if c.due %} · due {{ c.due|date:"M j, g:i A T" }}{% endif %}{% else %}No files to upload{% endif %}</span>
       </li>
       {% endfor %}
     </ul>

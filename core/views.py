@@ -179,7 +179,7 @@ def event_detail(request, pk):
     if competition is not None:
         # Show this competition's place in the tree only as far as entries are public.
         parent_event = competition.parent.calendar_event if competition.parent_id else None
-        if parent_event is not None and parent_event.is_published:
+        if parent_event is not None and parent_event.is_public:
             part_of = parent_event
         includes = (
             Event.objects.published().filter(competition__parent=competition)

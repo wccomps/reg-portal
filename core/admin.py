@@ -593,7 +593,8 @@ class EventAdmin(CsvAdminMixin, ModelAdmin):
         if obj is not None and obj.linked_competition is not None:
             fieldsets = [("Competition", {
                 "description": "This is a competition's calendar entry. Change its name, dates, type and "
-                               "regions on the competition; the public text, link and visibility are set here.",
+                               "regions on the competition; the public text, link and visibility are set here. "
+                               "Published or not, it stays off the public calendar while the competition is a draft.",
                 "fields": ["competition_link"],
             }), *fieldsets]
         return fieldsets

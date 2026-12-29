@@ -7,13 +7,14 @@ from dataclasses import dataclass
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Count, Exists, FilteredRelation, OuterRef, Q
+from django.db.models import Count, Exists, FilteredRelation, OuterRef, Q, Subquery
+from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
 
 from accounts.roles import ALL_REGIONS, Role, has_role, region_scope
 from core.emails import absolute_url
-from core.models import Event, TeamState, log_event
+from core.models import Event, RegionSchedule, TeamState, log_event
 from teams import services as team_services
 from teams.models import Team
 
@@ -68,14 +69,17 @@ def is_eligible(competition, team):
 
 
 def competitions_for_team(team):
-    """Published or archived competitions the team is entered in and eligible for."""
+    """Published or archived competitions the team is entered in and eligible for.
+
+    Each has `due`: the team's submission deadline (see Competition.deadline_for)."""
     eligible = Q(eligible_states=team.state_id)
     if team.state.slug in DEFAULT_STATES:
         eligible |= Q(eligible_states__isnull=True)
+    region_closes = RegionSchedule.objects.filter(season=OuterRef("season"), region_id=team.region_id)
     return Competition.objects.filter(
         eligible, entries__team=team, season_id=team.season_id,
         status__in=[Competition.Status.PUBLISHED, Competition.Status.ARCHIVED],
-    )
+    ).annotate(due=Coalesce("deadline", Subquery(region_closes.values("registration_closes")[:1])))
 
 
 def competition_summaries(team):
@@ -163,13 +167,13 @@ def advance(child, teams, *, actor):
 def sync_calendar(competition, *, create=False):
     """Copy name, dates, type and regions onto the competition's calendar entry.
 
-    create=True makes an (unpublished) entry if it has none and it has a start date.
+    create=True makes an entry if it has none and it has a start date.
     """
     event = competition.calendar_event
     if event is None:
         if not (create and competition.starts_at):
             return None
-        event = Event(is_published=False, all_day=True)
+        event = Event(is_published=True, all_day=True)  # public once the competition is published
     event.title = competition.name
     event.category = competition.category
     if competition.starts_at:  # without one, the entry keeps the dates it has
@@ -260,7 +264,7 @@ def can_submit(user, competition, team, *, now=None):
         return False, "This competition is no longer available to your team."
     if not is_eligible(competition, team):
         return False, "Your team isn't taking part in this competition."
-    return (True, "") if staff else competition.window(now)
+    return (True, "") if staff else competition.window(team, now)
 
 
 # Uploads ------------------------------------------------------------------------------
@@ -350,7 +354,7 @@ def submit(competition, team, slot, upload, *, actor, ai_used=None, ai_descripti
         if (active_slot.file_types, active_slot.max_size_mb) != (slot.file_types, slot.max_size_mb):
             extension = validate_upload(upload, active_slot)
         slot = active_slot
-        late = competition.is_late(now)
+        late = competition.is_late(team, now)
         # Admission order, not hashing speed, decides which version counts.
         # For equal timestamps the new row wins, matching Submission's -id tie-break.
         current = Submission.objects.filter(competition=competition, team=team, slot=slot, is_current=True)

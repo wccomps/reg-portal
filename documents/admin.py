@@ -117,7 +117,11 @@ def reminder_page(model_admin, request, *, title, items, teams, back_url, intro,
 
 
 class DocumentTypeForm(forms.ModelForm):
-    """Regions can change, but not out from under a schedule that still asks for the type."""
+    """Regions can change, but not out from under a schedule that chose to ask for the type.
+
+    A type for every region was asked for automatically, so narrowing it takes those requests back."""
+
+    narrowed = False
 
     class Meta:
         model = DocumentType
@@ -127,6 +131,9 @@ class DocumentTypeForm(forms.ModelForm):
         regions = self.cleaned_data.get("regions")
         if not self.instance.pk or not regions:
             return regions  # new, or now for every region (requested everywhere)
+        if self.instance.is_global:
+            self.narrowed = True
+            return regions
         picked = {r.pk for r in regions}
         asking = (DocumentRequirement.objects.filter(doc_type=self.instance)
                   .exclude(schedule__region_id__in=picked)
@@ -155,6 +162,17 @@ class DocumentTypeAdmin(RegionOwnedAdminMixin, ModelAdmin):
     ]
 
     form = DocumentTypeForm
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        if not form.narrowed:
+            return
+        removed, kept = services.withdraw_type(form.instance, {r.pk for r in form.cleaned_data["regions"]})
+        if removed:
+            messages.info(request, f"Removed it from {removed} other region schedule{'s' if removed != 1 else ''}.")
+        if kept:
+            messages.warning(request, f"{', '.join(kept)} still ask for it, because teams there have uploaded "
+                                      "one. Remove it on their schedule if they shouldn't.")
 
     @display(description="Asked for by")
     def asked_by(self, obj):

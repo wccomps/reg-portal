@@ -375,6 +375,9 @@ class CcdcCalendarTests(TestCase):
         self.assertFalse(Competition.objects.filter(entries__isnull=False).exists())
 
     def test_region_view_lists_what_its_competitions_lead_to(self):
+        from competitions.models import Competition
+
+        Competition.objects.update(status=Competition.Status.PUBLISHED)  # seeded as drafts
         national = Event.objects.get(title="National CCDC")
         western = Event.objects.get(title="WRCCDC Regionals")
         pacific = Event.objects.get(title="PRCCDC Regionals")

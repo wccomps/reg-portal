@@ -230,8 +230,8 @@ class CompetitionAdmin(ModelAdmin):
         had_entry = competition.calendar_event_id is not None
         event = services.sync_calendar(competition, create=True)
         if event is not None and not had_entry:
-            messages.info(request, "Added a calendar entry for it. It isn't public until you publish it "
-                                   "(Public calendar, below).")
+            messages.info(request, "Added a calendar entry for it. It shows on the public calendar once "
+                                   "the competition is published (Public calendar, below).")
 
     # List ---------------------------------------------------------------------------------
 
@@ -260,7 +260,12 @@ class CompetitionAdmin(ModelAdmin):
         event = obj.calendar_event if obj.pk else None
         if event is None:
             return "Added when the competition has a start date."
-        state = "Published" if event.is_published else "Not published"
+        if not event.is_published:
+            state = "Hidden from the public calendar"
+        elif not obj.visible_to_teams:
+            state = "Shows on the public calendar once this competition is published"
+        else:
+            state = "On the public calendar"
         return format_html(
             "{} · <a class='text-primary-600' href='{}'>Edit the public text, link and visibility</a>. "
             "Its name, dates, type and regions come from this competition.",

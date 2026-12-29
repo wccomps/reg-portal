@@ -92,7 +92,10 @@ class Competition(models.Model):
     submissions_open_at = models.DateTimeField(
         null=True, blank=True, help_text="Blank: teams can submit as soon as it's published.",
     )
-    deadline = models.DateTimeField("Submission deadline", null=True, blank=True)
+    deadline = models.DateTimeField(
+        "Submission deadline", null=True, blank=True,
+        help_text="Blank: each team's region's registration close, from its region schedule.",
+    )
     late_policy = models.CharField(max_length=10, choices=LatePolicy.choices, default=LatePolicy.BLOCK)
     late_penalty = models.CharField(
         max_length=200, blank=True, help_text="Shown to teams, e.g. \"10% of the report score per hour\".",
@@ -162,17 +165,29 @@ class Competition(models.Model):
     def visible_to_teams(self):
         return self.status in (self.Status.PUBLISHED, self.Status.ARCHIVED)
 
-    def is_late(self, now=None):
-        return bool(self.deadline and (now or timezone.now()) >= self.deadline)
+    def deadline_for(self, team):
+        """The submission deadline for `team`. Blank: its region's registration close this season."""
+        if "due" in self.__dict__:  # from services.competitions_for_team(team)
+            return self.due
+        if self.deadline or team is None:
+            return self.deadline
+        from core.models import RegionSchedule
 
-    def window(self, now=None):
-        """(teams can submit now?, explanation)."""
+        return (RegionSchedule.objects.filter(season_id=self.season_id, region_id=team.region_id)
+                .values_list("registration_closes", flat=True).first())
+
+    def is_late(self, team, now=None):
+        deadline = self.deadline_for(team)
+        return bool(deadline and (now or timezone.now()) >= deadline)
+
+    def window(self, team, now=None):
+        """(`team` can submit now?, explanation)."""
         now = now or timezone.now()
         if self.status != self.Status.PUBLISHED:
             return False, "Submissions are closed."
         if self.submissions_open_at and now < self.submissions_open_at:
             return False, "Submissions haven't opened yet."
-        if self.is_late(now):
+        if self.is_late(team, now):
             if self.late_policy == self.LatePolicy.BLOCK:
                 return False, "The deadline has passed."
             penalty = f" {self.late_penalty}" if self.late_policy == self.LatePolicy.PENALTY else ""
